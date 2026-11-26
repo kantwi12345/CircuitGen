@@ -793,12 +793,25 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         gap_radius = 1.05
         gap_length = 1.0
 
-        boom_radius = 1.0
+        # The boom must be THINNER than the elements (radius 1.0 mm):
+        # with equal radii the two perpendicular cylinders are tangent at
+        # two points, and the boolean subtract leaves non-manifold vertices
+        # on each director ("Non-manifold vertices found for part ...").
+        # Must NOT equal gap_length/2 (0.5): at exactly 0.5 the boom hole
+        # rim is tangent to the driven element's gap faces (z=+-0.5), which
+        # pinches the feed cone's top face to zero width ("Non-manifold
+        # edges found for part FeedCone").  0.6 crosses both transversally.
+        boom_radius = 0.6
         boom_length = 100.0
 
         cone_height = 15.0
         cone_large_radius = 6.0
-        cone_small_radius = 1.05
+        # Must be clearly < element_radius (1.0): at 1.05 the cone's
+        # lateral surface grazes the driven element at a ~4 degree angle,
+        # leaving razor slivers after the boolean.  0.75 gives a ~45
+        # degree transversal crossing, and stays > boom_radius so the
+        # boom hole remains interior to the cone wall.
+        cone_small_radius = 0.75
 
         #
         # ==========================================
@@ -997,6 +1010,9 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # Subtract the boom from each element and from the feed cone so
         # that the solids no longer intersect (the boom passes through).
         #
+        # KeepOriginals must be True here: the boom is the tool part of
+        # every subtraction, and with False HFSS consumes it after the
+        # first iteration so the rest fail with a COM error.
         for _obj in ["Reflector", "DrivenElement", "Director1", "Director2", "Director3", "FeedCone"]:
             editor.Subtract(
                 [
@@ -1006,7 +1022,7 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
                 ],
                 [
                     "NAME:SubtractParameters",
-                    "KeepOriginals:=", False
+                    "KeepOriginals:=", True
                 ]
             )
 
@@ -1014,6 +1030,8 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # Subtract the driven element from the feed cone so they do not
         # intersect.
         #
+        # the driven element is the tool part here too - keep it, only the
+        # overlap inside the cone should be removed.
         editor.Subtract(
             [
                 "NAME:Selections",
@@ -1022,7 +1040,7 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
             ],
             [
                 "NAME:SubtractParameters",
-                "KeepOriginals:=", False
+                "KeepOriginals:=", True
             ]
         )
 

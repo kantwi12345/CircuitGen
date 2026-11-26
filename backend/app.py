@@ -195,6 +195,19 @@ def build_antenna(req: AntennaRequest):
 
     antenna_type = req.antenna_type.lower()
 
+    # the yagi prototype has no parametric layout, build it directly
+    if antenna_type in ("yagi", "yagi_uda"):
+        try:
+            return create_yagi_uda_antenna_prototype(
+                frequency_ghz=req.frequency_ghz
+            )
+        except Exception as exc:      # noqa: BLE001 - HFSS COM errors
+            return {
+                "error": str(exc),
+                "antenna_type": antenna_type,
+                "frequency_ghz": req.frequency_ghz,
+            }
+
     # build from a saved design parameter set when one is named
     if req.design:
         try:
@@ -208,13 +221,16 @@ def build_antenna(req: AntennaRequest):
             return {"error": str(exc)}
 
     # otherwise derive a parameter set from the request and build from it
-    params = make_design_params(
-        name=f"{antenna_type}_{req.frequency_ghz}GHz",
-        antenna_type=antenna_type,
-        frequency_ghz=req.frequency_ghz,
-        substrate=req.substrate,
-        thickness_mm=req.thickness_mm,
-    )
+    try:
+        params = make_design_params(
+            name=f"{antenna_type}_{req.frequency_ghz}GHz",
+            antenna_type=antenna_type,
+            frequency_ghz=req.frequency_ghz,
+            substrate=req.substrate,
+            thickness_mm=req.thickness_mm,
+        )
+    except ValueError as exc:
+        return {"error": str(exc)}
 
     try:
         result = build_from_params(params)
@@ -277,17 +293,20 @@ def simulate(req: AntennaSimulateRequest):
 @app.post("/design/params")
 def create_design_params(req: DesignParamsRequest):
 
-    params = make_design_params(
-        name=req.name,
-        antenna_type=req.antenna_type,
-        frequency_ghz=req.frequency_ghz,
-        substrate=req.substrate,
-        thickness_mm=req.thickness_mm,
-        feed_type=req.feed_type,
-        patch_width_mm=req.patch_width_mm,
-        patch_length_mm=req.patch_length_mm,
-        radiator_radius_mm=req.radiator_radius_mm,
-    )
+    try:
+        params = make_design_params(
+            name=req.name,
+            antenna_type=req.antenna_type,
+            frequency_ghz=req.frequency_ghz,
+            substrate=req.substrate,
+            thickness_mm=req.thickness_mm,
+            feed_type=req.feed_type,
+            patch_width_mm=req.patch_width_mm,
+            patch_length_mm=req.patch_length_mm,
+            radiator_radius_mm=req.radiator_radius_mm,
+        )
+    except ValueError as exc:
+        return {"error": str(exc)}
 
     saved = None
     if req.save:

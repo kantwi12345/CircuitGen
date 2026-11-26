@@ -82,7 +82,15 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      return await r.json();
+      const text = await r.text();
+      try {
+        const data = JSON.parse(text);
+        if (!r.ok && !data.error) data.error = `HTTP ${r.status}`;
+        return data;
+      } catch (e) {
+        // server returned non-JSON (e.g. a plain 500) - surface it as-is
+        return { error: `HTTP ${r.status}`, detail: text.slice(0, 500) };
+      }
     }
 
     async function loadDesigns() {
