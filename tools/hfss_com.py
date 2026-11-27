@@ -30,6 +30,21 @@ DIPOLE_PORT = {"sheet": "PortSheet", "impedance": 50}
 YAGI_PORT = {"sheet": "PortSheet", "impedance": 50}
 
 
+def _names(design, module_name, getter, *args):
+    """Read back names from an HFSS module (empty list when unavailable).
+
+    ``getter`` is the module method name, e.g. ``"GetExcitations"`` or
+    ``"GetSetups"``.  ``args`` are extra arguments for sweep listings
+    (``GetSweeps`` needs the setup name).
+    """
+
+    try:
+        module = design.GetModule(module_name)
+        return [str(item) for item in (getattr(module, getter)(*args) or [])]
+    except Exception:      # noqa: BLE001 - treat as "nothing exists yet"
+        return []
+
+
 def _run_simulation(
     design,
     project,
@@ -53,25 +68,49 @@ def _run_simulation(
         "results_dir": results_dir,
     }
 
-    port_info = hfss_sim.assign_lumped_port(design, name="LumpedPort1", **port)
-    summary["port"] = port_info
+    # The builders (e.g. the Yagi prototype) now create the port, setup
+    # and sweep themselves so the project can be solved by hand from the
+    # UI.  Re-running /hfss/simulate must then REUSE what is already
+    # there instead of failing on duplicate names.
+    existing_excitations = _names(design, "BoundarySetup", "GetExcitations")
 
-    setup = hfss_sim.create_driven_setup(
-        design, setup_name, frequency_ghz=frequency_ghz
-    )
-    summary["setup"] = setup["setup"]
+    # HFSS reports excitations as "LumpedPort1:1", so match by prefix.
+    if any(name.startswith("LumpedPort1") for name in existing_excitations):
+        summary["port"] = {"name": "LumpedPort1", "reused": True}
+    else:
+        port_info = hfss_sim.assign_lumped_port(
+            design, name="LumpedPort1", **port
+        )
+        summary["port"] = port_info
+
+    existing_setups = _names(design, "AnalysisSetup", "GetSetups")
+
+    if setup_name in existing_setups:
+        summary["setup"] = setup_name
+        summary["setup_reused"] = True
+    else:
+        setup = hfss_sim.create_driven_setup(
+            design, setup_name, frequency_ghz=frequency_ghz
+        )
+        summary["setup"] = setup["setup"]
 
     window = hfss_sim.default_sweep(frequency_ghz, span_ghz, sweep_count)
 
-    sweep = hfss_sim.create_frequency_sweep(
-        design,
-        setup_name,
-        sweep_name,
-        start_ghz=window["start_ghz"],
-        stop_ghz=window["stop_ghz"],
-        count=window["count"],
-    )
-    summary["sweep"] = sweep["sweep"]
+    existing_sweeps = _names(design, "AnalysisSetup", "GetSweeps", setup_name)
+
+    if sweep_name in existing_sweeps:
+        summary["sweep"] = sweep_name
+        summary["sweep_reused"] = True
+    else:
+        sweep = hfss_sim.create_frequency_sweep(
+            design,
+            setup_name,
+            sweep_name,
+            start_ghz=window["start_ghz"],
+            stop_ghz=window["stop_ghz"],
+            count=window["count"],
+        )
+        summary["sweep"] = sweep["sweep"]
 
     if project_path:
         try:
@@ -797,20 +836,38 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # with equal radii the two perpendicular cylinders are tangent at
         # two points, and the boolean subtract leaves non-manifold vertices
         # on each director ("Non-manifold vertices found for part ...").
-        # Must NOT equal gap_length/2 (0.5): at exactly 0.5 the boom hole
-        # rim is tangent to the driven element's gap faces (z=+-0.5), which
-        # pinches the feed cone's top face to zero width ("Non-manifold
-        # edges found for part FeedCone").  0.6 crosses both transversally.
+        # 0.6 crosses every intersection transversally, and must not equal
+        # gap_length/2 (0.5) or the boom rim would be tangent to the
+        # driven element's gap faces (z=+-0.5).
         boom_radius = 0.6
         boom_length = 100.0
 
-        cone_height = 15.0
+        # The boom is SPLIT around the driven element: the rear segment
+        # ends at driven_x-1.5 (22.5 mm) and the front segment starts at
+        # driven_x+1.5 (25.5 mm), leaving a 3 mm feed window with 0.5 mm
+        # of clearance on each side of the element (x in [23, 25]).
+        # A continuous boom would run straight through the feed gap and
+        # short the two halves of the driven element, and boom/cone
+        # material sitting on the PortSheet is what made HFSS reject the
+        # port with "Port 1 does not have a solved inside material on
+        # either side".
+        boom_rear_end = driven_x - 1.5          # 22.5
+        boom_front_start = driven_x + 1.5       # 25.5
+
+        # Port sheet half-width: 0.9 keeps the z=+-gap_length/2 edges
+        # inside the driven element's cross-section (element_radius 1.0,
+        # so 0.1 mm of margin) while staying clear of both boom ends.
+        port_half_width = 0.9
+
+        # The cone stops at the rear boom end (tip at x=22.5), short of
+        # the driven element and of the port window.  Its base stays at
+        # x=9 (boom_rear_end - cone_height), exactly as before.
+        cone_height = 13.5
         cone_large_radius = 6.0
         # Must be clearly < element_radius (1.0): at 1.05 the cone's
-        # lateral surface grazes the driven element at a ~4 degree angle,
-        # leaving razor slivers after the boolean.  0.75 gives a ~45
-        # degree transversal crossing, and stays > boom_radius so the
-        # boom hole remains interior to the cone wall.
+        # lateral surface would leave razor slivers after any boolean,
+        # and 0.75 stays > boom_radius so the boom hole remains interior
+        # to the cone wall.
         cone_small_radius = 0.75
 
         #
@@ -906,12 +963,14 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
                 "NAME:RectangleParameters",
                 "IsCovered:=", True,
 
-                "XStart:=", f"{driven_x-gap_radius}mm",
+                "XStart:=", f"{driven_x-port_half_width}mm",
                 "YStart:=", "0mm",
                 "ZStart:=", f"-{gap_length/2}mm",
 
-                "Width:=", f"{2*gap_radius}mm",
-                "Height:=", f"{gap_length}mm",
+                # WhichAxis Y: Width runs along Z, Height along X
+                # (same convention as the working dipole sheet above).
+                "Width:=", f"{gap_length}mm",
+                "Height:=", f"{2*port_half_width}mm",
 
                 "WhichAxis:=", "Y"
             ],
@@ -927,6 +986,11 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # ==========================================
         #
 
+        # rear boom segment: x in [0, boom_rear_end]
+        # NOTE: CreateCylinder's XCenter is the center of the BASE circle,
+        # and the cylinder extends Height along +X from there (verified by
+        # probing HFSS: center-as-geometric-midpoint put the segment at
+        # [11.25, 33.75], burying the PortSheet again).
         editor.CreateCylinder(
             [
                 "NAME:CylinderParameters",
@@ -934,12 +998,29 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
                 "YCenter:=", "0mm",
                 "ZCenter:=", "0mm",
                 "Radius:=", f"{boom_radius}mm",
-                "Height:=", f"{boom_length}mm",
+                "Height:=", f"{boom_rear_end}mm",
                 "WhichAxis:=", "X"
             ],
             [
                 "NAME:Attributes",
                 "Name:=", "Boom"
+            ]
+        )
+
+        # front boom segment: x in [boom_front_start, boom_length]
+        editor.CreateCylinder(
+            [
+                "NAME:CylinderParameters",
+                "XCenter:=", f"{boom_front_start}mm",
+                "YCenter:=", "0mm",
+                "ZCenter:=", "0mm",
+                "Radius:=", f"{boom_radius}mm",
+                "Height:=", f"{boom_length - boom_front_start}mm",
+                "WhichAxis:=", "X"
+            ],
+            [
+                "NAME:Attributes",
+                "Name:=", "BoomFront"
             ]
         )
 
@@ -953,7 +1034,7 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
             [
                 "NAME:ConeParameters",
 
-                "XCenter:=", f"{driven_x-cone_height}mm",
+                "XCenter:=", f"{boom_rear_end - cone_height}mm",
                 "YCenter:=", "0mm",
                 "ZCenter:=", "0mm",
 
@@ -992,7 +1073,7 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         #
         # Assign PEC material to each conductor.
         #
-        for _obj in ["Reflector", "DrivenElement", "Director1", "Director2", "Director3", "Boom", "FeedCone"]:
+        for _obj in ["Reflector", "DrivenElement", "Director1", "Director2", "Director3", "Boom", "BoomFront", "FeedCone"]:
             editor.AssignMaterial(
                 [
                     "NAME:Selections",
@@ -1007,42 +1088,37 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
 
         #
         #
-        # Subtract the boom from each element and from the feed cone so
-        # that the solids no longer intersect (the boom passes through).
+        # Subtract the boom from the solids it passes through so that the
+        # solids no longer intersect.  The boom is now two segments, so
+        # each blank is cut by the segment it actually crosses:
+        #   - Reflector (x=0) and FeedCone (x in [9, 22.5]) -> rear Boom
+        #   - Directors (x >= 42) -> BoomFront (x in [25.5, 100])
+        #   - DrivenElement (x in [23, 25]) touches NEITHER segment
+        #     (window is x in [22.5, 25.5]), so it needs no subtract.
+        #   - The cone tip (x=22.5) no longer reaches the driven element,
+        #     so the old FeedCone-DrivenElement subtract is unnecessary.
         #
         # KeepOriginals must be True here: the boom is the tool part of
         # every subtraction, and with False HFSS consumes it after the
         # first iteration so the rest fail with a COM error.
-        for _obj in ["Reflector", "DrivenElement", "Director1", "Director2", "Director3", "FeedCone"]:
+        for _obj, _tool in [
+            ("Reflector", "Boom"),
+            ("FeedCone", "Boom"),
+            ("Director1", "BoomFront"),
+            ("Director2", "BoomFront"),
+            ("Director3", "BoomFront"),
+        ]:
             editor.Subtract(
                 [
                     "NAME:Selections",
                     "Blank Parts:=", _obj,
-                    "Tool Parts:=", "Boom"
+                    "Tool Parts:=", _tool
                 ],
                 [
                     "NAME:SubtractParameters",
                     "KeepOriginals:=", True
                 ]
             )
-
-        #
-        # Subtract the driven element from the feed cone so they do not
-        # intersect.
-        #
-        # the driven element is the tool part here too - keep it, only the
-        # overlap inside the cone should be removed.
-        editor.Subtract(
-            [
-                "NAME:Selections",
-                "Blank Parts:=", "FeedCone",
-                "Tool Parts:=", "DrivenElement"
-            ],
-            [
-                "NAME:SubtractParameters",
-                "KeepOriginals:=", True
-            ]
-        )
 
         #
         # RADIATION BOUNDARY
@@ -1060,21 +1136,56 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
             ]
         )
 
+        #
+        # ==========================================
+        # EXCITATION + ANALYSIS SETUP
+        # ==========================================
+        #
+        # Created here as well so the project can be solved directly from
+        # the UI ("An excitation must be defined ...", "No solution setups
+        # have been created").  /hfss/simulate reuses these instead of
+        # creating duplicates.
+        #
 
+        port_info = hfss_sim.assign_lumped_port(
+            design,
+            name="LumpedPort1",
+            sheet="PortSheet",
+            impedance=50,
+            axis="Z",
+        )
+
+        setup_info = hfss_sim.create_driven_setup(
+            design, "Setup1", frequency_ghz=frequency_ghz
+        )
+
+        window = hfss_sim.default_sweep(frequency_ghz)
+
+        sweep_info = hfss_sim.create_frequency_sweep(
+            design,
+            "Setup1",
+            "Sweep1",
+            start_ghz=window["start_ghz"],
+            stop_ghz=window["stop_ghz"],
+            count=window["count"],
+        )
 
         return {
             "status": "Yagi-Uda prototype geometry created",
             "frequency_ghz": frequency_ghz,
             "note": "Prototype dimensions are assumed and should be tuned.",
+            "port": port_info,
+            "setup": setup_info["setup"],
+            "sweep": sweep_info["sweep"],
             "objects": [
                 "Reflector",
                 "DrivenElement",
-                "FeedGap",
                 "PortSheet",
                 "Director1",
                 "Director2",
                 "Director3",
                 "Boom",
+                "BoomFront",
                 "FeedCone",
                 "AirBox"
             ]
