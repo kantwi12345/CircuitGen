@@ -19,6 +19,7 @@ from tools.hfss_com import (
     create_monopole_antenna,
     create_dipole_antenna,
     create_yagi_uda_antenna_prototype,
+    create_bsfa_band_stop_filter,
     simulate_antenna,
 )
 app = FastAPI()
@@ -195,10 +196,22 @@ def build_antenna(req: AntennaRequest):
 
     antenna_type = req.antenna_type.lower()
 
-    # the yagi prototype has no parametric layout, build it directly
+    # these prototypes have no parametric layout, build them directly
     if antenna_type in ("yagi", "yagi_uda"):
         try:
             return create_yagi_uda_antenna_prototype(
+                frequency_ghz=req.frequency_ghz
+            )
+        except Exception as exc:      # noqa: BLE001 - HFSS COM errors
+            return {
+                "error": str(exc),
+                "antenna_type": antenna_type,
+                "frequency_ghz": req.frequency_ghz,
+            }
+
+    if antenna_type in ("bsfa", "band_stop", "bandstop"):
+        try:
+            return create_bsfa_band_stop_filter(
                 frequency_ghz=req.frequency_ghz
             )
         except Exception as exc:      # noqa: BLE001 - HFSS COM errors

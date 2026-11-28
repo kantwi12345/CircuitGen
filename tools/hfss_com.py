@@ -176,6 +176,331 @@ def create_project():
         pythoncom.CoUninitialize()
 
 
+def create_bsfa_band_stop_filter(frequency_ghz=5.72):
+    '''Build the BSFA band-stop filter (RF choke) from the saved design.
+
+    Reference design is 5.72 GHz; all dimensions scale with wavelength so the
+    filter can be built at any frequency. Geometry follows bsfa1_rebuild.py.
+    '''
+
+    pythoncom.CoInitialize()
+
+    try:
+        app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
+        desktop = app.GetAppDesktop()
+
+        project = desktop.NewProject()
+        project.InsertDesign("HFSS", "BSFAntenna", "DrivenModal", "")
+        design = project.SetActiveDesign("BSFAntenna")
+        editor = design.SetActiveEditor("3D Modeler")
+
+        # Reference frequency and scale factor (wavelength scaling).
+        f0 = 5.72
+        scale = f0 / frequency_ghz
+
+        h = 1.6 * scale
+        W = 3.0 * scale
+        Ls = 6.0 * scale
+        d = 7.19 * scale
+        Wst = 1.0 * scale
+        xc = 24.0 * scale
+
+        def mm(v):
+            return f"{v}mm"
+
+        # ------------------------------------------------------------- substrate
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", mm(-13 * scale),
+                "YPosition:=", mm(-13.5 * scale),
+                "ZPosition:=", "0mm",
+                "XSize:=", mm(48 * scale),
+                "YSize:=", mm(27 * scale),
+                "ZSize:=", mm(h),
+            ],
+            ["NAME:Attributes", "Name:=", "Substrate"],
+        )
+
+        # ---------------------------------------------------------------- ground
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", mm(1.5 * scale),
+                "YStart:=", mm(-13.5 * scale),
+                "ZStart:=", "0mm",
+                "Width:=", mm(33.5 * scale),
+                "Height:=", mm(27 * scale),
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Ground"],
+        )
+
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", "0mm",
+                "YStart:=", mm(-W / 2),
+                "ZStart:=", "0mm",
+                "Width:=", mm(4 * scale),
+                "Height:=", mm(W),
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Notch"],
+        )
+        editor.Subtract(
+            [
+                "NAME:Selections",
+                "Blank Parts:=", "Ground",
+                "Tool Parts:=", "Notch",
+            ],
+            ["NAME:SubtractParameters", "KeepOriginals:=", False],
+        )
+
+        # -------------------------------- top metal: feed + disc + stubs
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", "0mm",
+                "YStart:=", mm(-W / 2),
+                "ZStart:=", mm(h),
+                "Width:=", mm(35 * scale),
+                "Height:=", mm(W),
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Feed"],
+        )
+
+        editor.CreateCircle(
+            [
+                "NAME:CircleParameters",
+                "XCenter:=", mm(-12 * scale),
+                "YCenter:=", "0mm",
+                "ZCenter:=", mm(h),
+                "Radius:=", mm(13 * scale),
+                "WhichAxis:=", "Z",
+                "NumSegments:=", "0",
+            ],
+            ["NAME:Attributes", "Name:=", "Patch"],
+        )
+
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", mm(-13 * scale),
+                "YStart:=", mm(13.5 * scale),
+                "ZStart:=", mm(h),
+                "Width:=", mm(-13 * scale),
+                "Height:=", mm(-27.5 * scale),
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Clip"],
+        )
+        editor.Subtract(
+            [
+                "NAME:Selections",
+                "Blank Parts:=", "Patch",
+                "Tool Parts:=", "Clip",
+            ],
+            ["NAME:SubtractParameters", "KeepOriginals:=", False],
+        )
+
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", mm(xc - d / 2 - Wst / 2),
+                "YStart:=", mm(W / 2),
+                "ZStart:=", mm(h),
+                "Width:=", mm(Wst),
+                "Height:=", mm(Ls),
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Stub1"],
+        )
+
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", mm(xc + d / 2 - Wst / 2),
+                "YStart:=", mm(-W / 2 - Ls),
+                "ZStart:=", mm(h),
+                "Width:=", mm(Wst),
+                "Height:=", mm(Ls),
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Stub2"],
+        )
+
+        editor.Unite(
+            [
+                "NAME:Selections",
+                "Selections:=", "Feed,Patch,Stub1,Stub2",
+            ],
+            ["NAME:UniteParameters", "KeepOriginals:=", False],
+        )
+
+        # ------------------------------------------------- wave port sheet + PEC cap
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", mm(35 * scale),
+                "YStart:=", mm(-6 * scale),
+                "ZStart:=", mm(-2 * scale),
+                "Width:=", mm(12 * scale),
+                "Height:=", mm(10 * scale),
+                "WhichAxis:=", "X",
+            ],
+            ["NAME:Attributes", "Name:=", "Rectangle1"],
+        )
+
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", mm(35 * scale),
+                "YPosition:=", mm(-6 * scale),
+                "ZPosition:=", mm(-2 * scale),
+                "XSize:=", mm(1.56 * scale),
+                "YSize:=", mm(12 * scale),
+                "ZSize:=", mm(10 * scale),
+            ],
+            ["NAME:Attributes", "Name:=", "pecCap1"],
+        )
+
+        # ----------------------------------------------------- air region
+        air_x0 = -30.4825174825175 * scale
+        air_x1 = 54.0425174825175 * scale
+        air_y0 = -30.9825174825175 * scale
+        air_y1 = 30.9825174825175 * scale
+        air_z0 = -19.4825174825175 * scale
+        air_z1 = 25.4825174825175 * scale
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", mm(air_x0),
+                "YPosition:=", mm(air_y0),
+                "ZPosition:=", mm(air_z0),
+                "XSize:=", mm(air_x1 - air_x0),
+                "YSize:=", mm(air_y1 - air_y0),
+                "ZSize:=", mm(air_z1 - air_z0),
+            ],
+            ["NAME:Attributes", "Name:=", "RadiatingSurface"],
+        )
+
+        # ------------------------------------------------------------- materials
+        editor.AssignMaterial(
+            [
+                "NAME:Selections",
+                "Selections:=", "Substrate",
+            ],
+            [
+                "NAME:Attributes",
+                "MaterialValue:=", '"FR4_epoxy"',
+                "SolveInside:=", True,
+            ],
+        )
+        editor.AssignMaterial(
+            [
+                "NAME:Selections",
+                "Selections:=", "pecCap1",
+            ],
+            [
+                "NAME:Attributes",
+                "MaterialValue:=", '"pec"',
+                "SolveInside:=", False,
+            ],
+        )
+
+        # ------------------------------------------------------------- boundaries
+        boundary_module = design.GetModule("BoundarySetup")
+        boundary_module.AssignPerfectE(
+            [
+                "NAME:PerfE1",
+                "Objects:=", ["Ground", "Feed"],
+                "InfGroundPlane:=", False,
+            ]
+        )
+        boundary_module.AssignRadiation(
+            [
+                "NAME:Rad1",
+                "Objects:=", ["RadiatingSurface"],
+            ]
+        )
+
+        # Wave port on Rectangle1.
+        face, positions = hfss_sim.sheet_geometry(editor, "Rectangle1")
+        start = [35 * scale, 0, -2 * scale]
+        end = [35 * scale, 0, 8 * scale]
+        boundary_module.AssignWavePort(
+            [
+                "NAME:1",
+                "Faces:=", [int(face)],
+                "NumModes:=", 1,
+                "RenormalizeAllTerminals:=", True,
+                "DoDeembed:=", False,
+                [
+                    "NAME:Modes",
+                    [
+                        "NAME:Mode1",
+                        "ModeNum:=", 1,
+                        "UseIntLine:=", True,
+                        [
+                            "NAME:IntLine",
+                            "Start:=", [mm(start[0]), mm(start[1]), mm(start[2])],
+                            "End:=", [mm(end[0]), mm(end[1]), mm(end[2])],
+                        ],
+                        "AlignmentGroup:=", 0,
+                    ],
+                ],
+                "ShowReporterFilter:=", False,
+                "ReporterFilter:=", [True],
+            ]
+        )
+
+        # ------------------------------------------------------------------ setup
+        setup = hfss_sim.create_driven_setup(
+            design, "Setup1", frequency_ghz=frequency_ghz,
+            max_delta_s=0.02, max_passes=10,
+        )
+
+        # Override setup frequency property to the design frequency (create_driven_setup
+        # already uses frequency_ghz as the solution frequency). Set max delta etc. via
+        # the created setup is already done.
+
+        sweep_start = 3.0 * (frequency_ghz / f0)
+        sweep_stop = 15.0 * (frequency_ghz / f0)
+        sweep_info = hfss_sim.create_frequency_sweep(
+            design,
+            "Setup1",
+            "Sweep1",
+            start_ghz=sweep_start,
+            stop_ghz=sweep_stop,
+            count=101,
+        )
+
+        return {
+            "status": "BSFA band-stop filter geometry created",
+            "frequency_ghz": frequency_ghz,
+            "note": "Band-stop filter for RF chokes (disc monopole on FR4 with notch stubs).",
+            "port": {"name": "1", "type": "wave"},
+            "setup": "Setup1",
+            "sweep": "Sweep1",
+            "objects": [
+                "Substrate", "Ground", "Notch", "Feed", "Patch", "Clip",
+                "Stub1", "Stub2", "Rectangle1", "pecCap1", "RadiatingSurface",
+            ],
+        }
+
+    finally:
+        pythoncom.CoUninitialize()
+
+
 # --------------------------------------------------------------------------
 # build + simulate
 # --------------------------------------------------------------------------
@@ -185,6 +510,7 @@ DESIGN_NAMES = {
     "monopole": "MonopoleAntenna",
     "dipole": "DipoleAntenna",
     "yagi": "YagiUdaPrototype",
+    "bsfa": "BSFAntenna",
 }
 
 PORT_DEFINITIONS = {
@@ -192,6 +518,7 @@ PORT_DEFINITIONS = {
     "monopole": MONOPOLE_PORT,
     "dipole": DIPOLE_PORT,
     "yagi": YAGI_PORT,
+    "bsfa": {},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -235,6 +562,10 @@ def simulate_antenna(
         build = create_dipole_antenna(
             frequency_ghz=frequency_ghz, **build_kwargs
         )
+    elif key == "bsfa":
+        build = create_bsfa_band_stop_filter(
+            frequency_ghz=frequency_ghz, **build_kwargs
+        )
     else:
         build = create_yagi_uda_antenna_prototype(
             frequency_ghz=frequency_ghz, **build_kwargs
@@ -259,18 +590,51 @@ def simulate_antenna(
 
     os.makedirs(results_dir, exist_ok=True)
 
-    simulation = _run_simulation(
-        design,
-        project,
-        PORT_DEFINITIONS[key],
-        frequency_ghz,
-        results_dir,
-        project_path=project_path,
-        port_count=port_count,
-        solve=solve,
-        span_ghz=span_ghz,
-        sweep_count=sweep_count,
-    )
+    if key == "bsfa":
+        # BSFA already carries a wave port ("1"), Setup1 and Sweep1, so do
+        # not run the lumped-port simulation flow; just solve and extract.
+        simulation = {
+            "setup": "Setup1",
+            "sweep": "Sweep1",
+            "solved": False,
+            "results_dir": results_dir,
+        }
+        if project_path:
+            try:
+                os.makedirs(os.path.dirname(project_path), exist_ok=True)
+                project.SaveAs(project_path, True)
+                simulation["project_path"] = project_path
+            except Exception as exc:  # noqa: BLE001
+                simulation["project_save_error"] = str(exc)
+
+        if solve:
+            hfss_sim.solve_setup(design, "Setup1")
+            simulation["solved"] = True
+            solution = "Setup1 : Sweep1"
+            data = hfss_sim.extract_s_parameters(
+                design, solution, results_dir, port_count=port_count
+            )
+            simulation["s_parameters"] = data
+            simulation["summary"] = hfss_sim.summarise_s_parameters(
+                data, frequency_hz=frequency_ghz * 1e9
+            )
+            try:
+                simulation["resonance_hz"] = hfss_sim.resonant_frequency(data, "S11")
+            except Exception:  # noqa: BLE001
+                pass
+    else:
+        simulation = _run_simulation(
+            design,
+            project,
+            PORT_DEFINITIONS[key],
+            frequency_ghz,
+            results_dir,
+            project_path=project_path,
+            port_count=port_count,
+            solve=solve,
+            span_ghz=span_ghz,
+            sweep_count=sweep_count,
+        )
 
     return {
         "antenna_type": key,
