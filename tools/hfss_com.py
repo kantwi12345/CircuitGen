@@ -608,7 +608,7 @@ def simulate_antenna(
 
     os.makedirs(results_dir, exist_ok=True)
 
-    if key in ("bsfa", "horn", "slot"):
+    if key in ("bsfa", "horn", "slot", "loop"):
         # These designs already carry a port ("1"), Setup1 and Sweep1, so do
         # not run the lumped-port simulation flow; just solve and extract.
         # so do not run the lumped-port simulation flow; just solve and
@@ -630,7 +630,8 @@ def simulate_antenna(
         if solve:
             hfss_sim.solve_setup(design, "Setup1")
             simulation["solved"] = True
-            solution = "Setup1 : Sweep1"
+            _sweep = "Sweep" if key == "loop" else "Sweep1"
+            solution = f"Setup1 : {_sweep}"
             data = hfss_sim.extract_s_parameters(
                 design, solution, results_dir, port_count=port_count
             )
@@ -1385,17 +1386,21 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
 
 
 def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
-    """
-    Square loop antenna: four sides forming a loop with a feed gap.
-    Side length ~ lambda0/4 (perimeter ~ lambda0).
-    """
     pythoncom.CoInitialize()
     try:
-        lam0 = 3e8 / (frequency_ghz * 1e9) * 1000.0
-        side = lam0 / 4.0
-        wire = max(0.5, lam0 / 100.0)
-        gap = max(0.5, lam0 / 100.0)
-        air = max(100.0, lam0 / 2.0)
+        R0, a0, g0 = 19.9, 1.0, 2.0
+        f0 = 2.4
+        f_start0, f_stop0 = 1.5, 3.5
+        Z_PORT = 100
+
+        scale = f0 / frequency_ghz
+        R = R0 * scale
+        a = a0 * scale
+        g = g0 * scale
+        lam0 = 299.792458 / frequency_ghz
+        pad = lam0 / 4.0
+        sweep_start = f_start0 * (frequency_ghz / f0)
+        sweep_stop = f_stop0 * (frequency_ghz / f0)
 
         app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
         desktop = app.GetAppDesktop()
@@ -1404,157 +1409,115 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
         design = project.SetActiveDesign("LoopAntenna")
         editor = design.SetActiveEditor("3D Modeler")
 
-        # Four sides of the square loop (each a box), leaving a gap on one side.
-        half = side / 2.0
-        # bottom side split around the feed gap
-        editor.CreateBox(
+        editor.CreateTorus(
             [
-                "NAME:BoxParameters",
-                "XPosition:=", f"{-half}mm",
-                "YPosition:=", f"{-half}mm",
-                "ZPosition:=", "0mm",
-                "XSize:=", f"{half - gap/2}mm",
-                "YSize:=", f"{wire}mm",
-                "ZSize:=", f"{wire}mm",
+                "NAME:TorusParameters",
+                "XCenter:=", "0mm",
+                "YCenter:=", "0mm",
+                "ZCenter:=", "0mm",
+                "MajorRadius:=", f"{R}mm",
+                "MinorRadius:=", f"{a}mm",
+                "WhichAxis:=", "Z",
             ],
-            ["NAME:Attributes", "Name:=", "SideBottomL"],
+            ["NAME:Attributes", "Name:=", "Wire_Loop"],
         )
-        editor.CreateBox(
-            [
-                "NAME:BoxParameters",
-                "XPosition:=", f"{gap/2}mm",
-                "YPosition:=", f"{-half}mm",
-                "ZPosition:=", "0mm",
-                "XSize:=", f"{half - gap/2}mm",
-                "YSize:=", f"{wire}mm",
-                "ZSize:=", f"{wire}mm",
-            ],
-            ["NAME:Attributes", "Name:=", "SideBottomR"],
-        )
-        # right side
-        editor.CreateBox(
-            [
-                "NAME:BoxParameters",
-                "XPosition:=", f"{half - wire}mm",
-                "YPosition:=", f"{-half}mm",
-                "ZPosition:=", "0mm",
-                "XSize:=", f"{wire}mm",
-                "YSize:=", f"{side}mm",
-                "ZSize:=", f"{wire}mm",
-            ],
-            ["NAME:Attributes", "Name:=", "SideRight"],
-        )
-        # top side
-        editor.CreateBox(
-            [
-                "NAME:BoxParameters",
-                "XPosition:=", f"{-half}mm",
-                "YPosition:=", f"{half - wire}mm",
-                "ZPosition:=", "0mm",
-                "XSize:=", f"{side}mm",
-                "YSize:=", f"{wire}mm",
-                "ZSize:=", f"{wire}mm",
-            ],
-            ["NAME:Attributes", "Name:=", "SideTop"],
-        )
-        # left side
-        editor.CreateBox(
-            [
-                "NAME:BoxParameters",
-                "XPosition:=", f"{-half}mm",
-                "YPosition:=", f"{-half}mm",
-                "ZPosition:=", "0mm",
-                "XSize:=", f"{wire}mm",
-                "YSize:=", f"{side}mm",
-                "ZSize:=", f"{wire}mm",
-            ],
-            ["NAME:Attributes", "Name:=", "SideLeft"],
-        )
-
-        for obj in ["SideBottomL", "SideBottomR", "SideRight", "SideTop", "SideLeft"]:
-            editor.AssignMaterial(
-                [
-                    "NAME:Selections",
-                    "Selections:=", obj,
-                ],
-                [
-                    "NAME:Attributes",
-                    "MaterialValue:=", "\"pec\"",
-                    "SolveInside:=", False,
-                ],
-            )
-
-        editor.Unite(
+        editor.AssignMaterial(
             [
                 "NAME:Selections",
-                "Selections:=", "SideBottomL,SideBottomR,SideRight,SideTop,SideLeft",
+                "Selections:=", "Wire_Loop",
             ],
-            ["NAME:UniteParameters", "KeepOriginals:=", False],
+            [
+                "NAME:Attributes",
+                "MaterialValue:=", '"pec"',
+                "SolveInside:=", False,
+            ],
         )
 
-        # Rename united body? It keeps first name "SideBottom". Create alias via... just use SideBottom.
-        # Port sheet across the gap (bottom side middle).
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-g/2}mm",
+                "YPosition:=", f"{-R - 2*a}mm",
+                "ZPosition:=", f"{-2*a}mm",
+                "XSize:=", f"{g}mm",
+                "YSize:=", f"{4*a}mm",
+                "ZSize:=", f"{4*a}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "Gap_Box"],
+        )
+        editor.Subtract(
+            [
+                "NAME:Selections",
+                "Blank Parts:=", "Wire_Loop",
+                "Tool Parts:=", "Gap_Box",
+            ],
+            ["NAME:SubtractParameters", "KeepOriginals:=", False],
+        )
+
         editor.CreateRectangle(
             [
                 "NAME:RectangleParameters",
                 "IsCovered:=", True,
-                "XStart:=", f"{-gap/2}mm",
-                "YStart:=", f"{-half + wire/2}mm",
-                "ZStart:=", "0mm",
-                "Width:=", f"{wire}mm",
-                "Height:=", f"{gap}mm",
+                "XStart:=", f"{-g/2}mm",
+                "YStart:=", f"{-R}mm",
+                "ZStart:=", f"{-a}mm",
+                "Width:=", f"{2*a}mm",
+                "Height:=", f"{g}mm",
                 "WhichAxis:=", "Y",
             ],
-            ["NAME:Attributes", "Name:=", "PortSheet"],
+            ["NAME:Attributes", "Name:=", "Port1"],
         )
 
-        # Air box.
+        ext = R + a + pad
         editor.CreateBox(
             [
                 "NAME:BoxParameters",
-                "XPosition:=", f"{-air}mm",
-                "YPosition:=", f"{-air}mm",
-                "ZPosition:=", f"{-air}mm",
-                "XSize:=", f"{2*air}mm",
-                "YSize:=", f"{2*air}mm",
-                "ZSize:=", f"{2*air}mm",
+                "XPosition:=", f"{-ext}mm",
+                "YPosition:=", f"{-ext}mm",
+                "ZPosition:=", f"{-ext}mm",
+                "XSize:=", f"{2*ext}mm",
+                "YSize:=", f"{2*ext}mm",
+                "ZSize:=", f"{2*ext}mm",
             ],
-            ["NAME:Attributes", "Name:=", "AirBox"],
+            ["NAME:Attributes", "Name:=", "Region"],
         )
 
         boundary_module = design.GetModule("BoundarySetup")
         boundary_module.AssignRadiation(
             [
                 "NAME:Rad1",
-                "Objects:=", ["AirBox"],
+                "Objects:=", ["Region"],
             ]
         )
 
         port_info = hfss_sim.assign_lumped_port(
-            design, name="LumpedPort1", sheet="PortSheet",
-            impedance=50, axis="X",
+            design, name="1", sheet="Port1",
+            impedance=Z_PORT, axis="X",
         )
 
         setup = hfss_sim.create_driven_setup(
             design, "Setup1", frequency_ghz=frequency_ghz,
+            max_delta_s=0.02, max_passes=10,
         )
-        window = hfss_sim.default_sweep(frequency_ghz)
-        sweep = hfss_sim.create_frequency_sweep(
-            design, "Setup1", "Sweep1",
-            start_ghz=window["start_ghz"],
-            stop_ghz=window["stop_ghz"],
-            count=window["count"],
+
+        sweep_info = hfss_sim.create_frequency_sweep(
+            design,
+            "Setup1",
+            "Sweep",
+            start_ghz=sweep_start,
+            stop_ghz=sweep_stop,
+            count=101,
         )
 
         return {
             "status": "Loop antenna geometry created",
             "frequency_ghz": frequency_ghz,
-            "side_mm": round(side, 3),
-            "wire_mm": round(wire, 3),
+            "radius_mm": round(R, 3),
+            "wire_mm": round(a, 3),
             "port": port_info,
-            "setup": setup["setup"],
-            "sweep": sweep["sweep"],
-            "objects": ["SideBottomL", "SideBottomR", "SideRight", "SideTop", "SideLeft", "PortSheet", "AirBox"],
+            "setup": "Setup1",
+            "sweep": "Sweep",
+            "objects": ["Wire_Loop", "Gap_Box", "Port1", "Region"],
         }
     finally:
         pythoncom.CoUninitialize()
