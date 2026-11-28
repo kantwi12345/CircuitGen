@@ -608,8 +608,9 @@ def simulate_antenna(
 
     os.makedirs(results_dir, exist_ok=True)
 
-    if key in ("bsfa", "horn"):
-        # These designs already carry a wave port ("1"), Setup1 and Sweep1,
+    if key in ("bsfa", "horn", "slot"):
+        # These designs already carry a port ("1"), Setup1 and Sweep1, so do
+        # not run the lumped-port simulation flow; just solve and extract.
         # so do not run the lumped-port simulation flow; just solve and
         # extract.
         simulation = {
@@ -1164,11 +1165,25 @@ def create_dipole_antenna(frequency_ghz=2.4, use_variables=True):
 def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
     pythoncom.CoInitialize()
     try:
-        lam0 = 3e8 / (frequency_ghz * 1e9) * 1000.0
-        slot_length = lam0 / 2.0
-        slot_width = max(1.0, lam0 / 20.0)
-        plate = max(60.0, lam0)
-        air = max(100.0, lam0 / 2.0)
+        # Reference dimensions (2.4 GHz).
+        Wsub0, Lsub0, h0 = 60.0, 60.0, 1.6
+        Ls0, Ws0 = 42.0, 2.5
+        Wf0, Lf0 = 3.0, 36.5
+        f0 = 2.4
+        f_start0, f_stop0 = 1.5, 3.5
+
+        scale = f0 / frequency_ghz
+        Wsub = Wsub0 * scale
+        Lsub = Lsub0 * scale
+        h = h0 * scale
+        Ls = Ls0 * scale
+        Ws = Ws0 * scale
+        Wf = Wf0 * scale
+        Lf = Lf0 * scale
+        lam0 = 299.792458 / frequency_ghz
+        pad = lam0 / 4.0
+        sweep_start = f_start0 * (frequency_ghz / f0)
+        sweep_stop = f_stop0 * (frequency_ghz / f0)
 
         app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
         desktop = app.GetAppDesktop()
@@ -1177,28 +1192,55 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
         design = project.SetActiveDesign("SlotAntenna")
         editor = design.SetActiveEditor("3D Modeler")
 
+        # Substrate.
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-Wsub/2}mm",
+                "YPosition:=", f"{-Lsub/2}mm",
+                "ZPosition:=", "0mm",
+                "XSize:=", f"{Wsub}mm",
+                "YSize:=", f"{Lsub}mm",
+                "ZSize:=", f"{h}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "Substrate"],
+        )
+        editor.AssignMaterial(
+            [
+                "NAME:Selections",
+                "Selections:=", "Substrate",
+            ],
+            [
+                "NAME:Attributes",
+                "MaterialValue:=", '"FR4_epoxy"',
+                "SolveInside:=", True,
+            ],
+        )
+
+        # Ground plane on bottom (z=0).
         editor.CreateRectangle(
             [
                 "NAME:RectangleParameters",
                 "IsCovered:=", True,
-                "XStart:=", f"{-plate/2}mm",
-                "YStart:=", f"{-plate/2}mm",
+                "XStart:=", f"{-Wsub/2}mm",
+                "YStart:=", f"{-Lsub/2}mm",
                 "ZStart:=", "0mm",
-                "Width:=", f"{plate}mm",
-                "Height:=", f"{plate}mm",
+                "Width:=", f"{Wsub}mm",
+                "Height:=", f"{Lsub}mm",
                 "WhichAxis:=", "Z",
             ],
             ["NAME:Attributes", "Name:=", "Ground"],
         )
+        # Slot cut in ground plane (centered, along X).
         editor.CreateRectangle(
             [
                 "NAME:RectangleParameters",
                 "IsCovered:=", True,
-                "XStart:=", f"{-slot_length/2}mm",
-                "YStart:=", f"{-slot_width/2}mm",
+                "XStart:=", f"{-Ls/2}mm",
+                "YStart:=", f"{-Ws/2}mm",
                 "ZStart:=", "0mm",
-                "Width:=", f"{slot_length}mm",
-                "Height:=", f"{slot_width}mm",
+                "Width:=", f"{Ls}mm",
+                "Height:=", f"{Ws}mm",
                 "WhichAxis:=", "Z",
             ],
             ["NAME:Attributes", "Name:=", "Slot"],
@@ -1212,81 +1254,135 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
             ["NAME:SubtractParameters", "KeepOriginals:=", False],
         )
 
-        editor.AssignMaterial(
-            [
-                "NAME:Selections",
-                "Selections:=", "Ground",
-            ],
-            [
-                "NAME:Attributes",
-                "MaterialValue:=", '"pec"',
-                "SolveInside:=", False,
-            ],
-        )
-
+        # Feedline on top (z = h), running along Y, crossing the slot.
         editor.CreateRectangle(
             [
                 "NAME:RectangleParameters",
                 "IsCovered:=", True,
-                "XStart:=", "0mm",
-                "YStart:=", f"{-slot_width/2}mm",
-                "ZStart:=", "0mm",
-                "Width:=", f"{slot_width}mm",
-                "Height:=", f"{max(1.0, slot_width)}mm",
-                "WhichAxis:=", "X",
+                "XStart:=", f"{-Wf/2}mm",
+                "YStart:=", f"{-Lsub/2}mm",
+                "ZStart:=", f"{h}mm",
+                "Width:=", f"{Wf}mm",
+                "Height:=", f"{Lf}mm",
+                "WhichAxis:=", "Z",
             ],
-            ["NAME:Attributes", "Name:=", "PortSheet"],
+            ["NAME:Attributes", "Name:=", "Feedline"],
         )
 
+        for obj in ["Ground", "Feedline"]:
+            editor.AssignMaterial(
+                [
+                    "NAME:Selections",
+                    "Selections:=", obj,
+                ],
+                [
+                    "NAME:Attributes",
+                    "MaterialValue:=", '"pec"',
+                    "SolveInside:=", False,
+                ],
+            )
+
+        # Port sheet: vertical plane in XZ at y = -Lsub/2, from z=0 to z=h.
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{-Wf/2}mm",
+                "YStart:=", f"{-Lsub/2}mm",
+                "ZStart:=", "0mm",
+                "Width:=", f"{h}mm",
+                "Height:=", f"{Wf}mm",
+                "WhichAxis:=", "Y",
+            ],
+            ["NAME:Attributes", "Name:=", "Port1"],
+        )
+
+        # Air region (radiation boundary), pad on all sides.
         editor.CreateBox(
             [
                 "NAME:BoxParameters",
-                "XPosition:=", f"{-air}mm",
-                "YPosition:=", f"{-air}mm",
-                "ZPosition:=", f"{-air}mm",
-                "XSize:=", f"{2*air}mm",
-                "YSize:=", f"{2*air}mm",
-                "ZSize:=", f"{2*air}mm",
+                "XPosition:=", f"{-Wsub/2 - pad}mm",
+                "YPosition:=", f"{-Lsub/2 - pad}mm",
+                "ZPosition:=", f"{-pad}mm",
+                "XSize:=", f"{Wsub + 2*pad}mm",
+                "YSize:=", f"{Lsub + 2*pad}mm",
+                "ZSize:=", f"{h + 2*pad}mm",
             ],
-            ["NAME:Attributes", "Name:=", "AirBox"],
+            ["NAME:Attributes", "Name:=", "Region"],
         )
 
         boundary_module = design.GetModule("BoundarySetup")
+        boundary_module.AssignPerfectE(
+            [
+                "NAME:PerfE1",
+                "Objects:=", ["Ground", "Feedline"],
+                "InfGroundPlane:=", False,
+            ]
+        )
         boundary_module.AssignRadiation(
             [
                 "NAME:Rad1",
-                "Objects:=", ["AirBox"],
+                "Objects:=", ["Region"],
             ]
         )
 
-        port_info = hfss_sim.assign_lumped_port(
-            design, name="LumpedPort1", sheet="PortSheet",
-            impedance=50, axis="Y",
+        # Lumped port named "1" on Port1 sheet, integration line along Z.
+        face, positions = hfss_sim.sheet_geometry(editor, "Port1")
+        boundary_module.AssignLumpedPort(
+            [
+                "NAME:1",
+                "Faces:=", [int(face)],
+                "DoDeembed:=", False,
+                "RenormalizeAllTerminals:=", True,
+                [
+                    "NAME:Modes",
+                    [
+                        "NAME:Mode1",
+                        "ModeNum:=", 1,
+                        "UseIntLine:=", True,
+                        [
+                            "NAME:IntLine",
+                            "Start:=", [f"0mm", f"{-Lsub/2}mm", "0mm"],
+                            "End:=", [f"0mm", f"{-Lsub/2}mm", f"{h}mm"],
+                        ],
+                        "AlignmentGroup:=", 0,
+                        "CharImp:=", "Zpi",
+                        "RenormImp:=", "50ohm",
+                    ],
+                ],
+                "ShowReporterFilter:=", False,
+                "ReporterFilter:=", [True],
+                "Impedance:=", "50ohm",
+            ]
         )
 
         setup = hfss_sim.create_driven_setup(
             design, "Setup1", frequency_ghz=frequency_ghz,
+            max_delta_s=0.02, max_passes=10,
         )
-        window = hfss_sim.default_sweep(frequency_ghz)
-        sweep = hfss_sim.create_frequency_sweep(
-            design, "Setup1", "Sweep1",
-            start_ghz=window["start_ghz"],
-            stop_ghz=window["stop_ghz"],
-            count=window["count"],
+
+        sweep_info = hfss_sim.create_frequency_sweep(
+            design,
+            "Setup1",
+            "Sweep1",
+            start_ghz=sweep_start,
+            stop_ghz=sweep_stop,
+            count=101,
         )
 
         return {
             "status": "Slot antenna geometry created",
             "frequency_ghz": frequency_ghz,
-            "slot_length_mm": round(slot_length, 3),
-            "slot_width_mm": round(slot_width, 3),
-            "port": port_info,
-            "setup": setup["setup"],
-            "sweep": sweep["sweep"],
-            "objects": ["Ground", "Slot", "PortSheet", "AirBox"],
+            "slot_length_mm": round(Ls, 3),
+            "slot_width_mm": round(Ws, 3),
+            "port": {"name": "1", "type": "lumped"},
+            "setup": "Setup1",
+            "sweep": "Sweep1",
+            "objects": ["Substrate", "Ground", "Slot", "Feedline", "Port1", "Region"],
         }
     finally:
         pythoncom.CoUninitialize()
+
 
 def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
     """
