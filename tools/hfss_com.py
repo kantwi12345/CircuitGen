@@ -813,24 +813,30 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # ==========================================
         #
 
-        element_radius = 1.0
+        # Scale every dimension with wavelength so the same prototype can be
+        # built at any operating frequency.  The reference design is 2.5 GHz
+        # (lambda = 120 mm); all lengths are multiplied by
+        # scale = 2.5 / frequency_ghz.
+        scale = 2.5 / frequency_ghz
 
-        reflector_length = 63.6
-        driven_length = 57.6
+        element_radius = 1.0 * scale
 
-        director1_length = 54.0
-        director2_length = 52.8
-        director3_length = 51.6
+        reflector_length = 63.6 * scale
+        driven_length = 57.6 * scale
+
+        director1_length = 54.0 * scale
+        director2_length = 52.8 * scale
+        director3_length = 51.6 * scale
 
         reflector_x = 0.0
-        driven_x = 24.0
+        driven_x = 24.0 * scale
 
-        director1_x = 42.0
-        director2_x = 60.0
-        director3_x = 78.0
+        director1_x = 42.0 * scale
+        director2_x = 60.0 * scale
+        director3_x = 78.0 * scale
 
-        gap_radius = 1.05
-        gap_length = 1.0
+        gap_radius = 1.05 * scale
+        gap_length = 1.0 * scale
 
         # The boom must be THINNER than the elements (radius 1.0 mm):
         # with equal radii the two perpendicular cylinders are tangent at
@@ -839,8 +845,8 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # 0.6 crosses every intersection transversally, and must not equal
         # gap_length/2 (0.5) or the boom rim would be tangent to the
         # driven element's gap faces (z=+-0.5).
-        boom_radius = 0.6
-        boom_length = 100.0
+        boom_radius = 0.6 * scale
+        boom_length = 100.0 * scale
 
         # The boom is SPLIT around the driven element: the rear segment
         # ends at driven_x-1.5 (22.5 mm) and the front segment starts at
@@ -851,24 +857,24 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # material sitting on the PortSheet is what made HFSS reject the
         # port with "Port 1 does not have a solved inside material on
         # either side".
-        boom_rear_end = driven_x - 1.5          # 22.5
-        boom_front_start = driven_x + 1.5       # 25.5
+        boom_rear_end = driven_x - 1.5 * scale          # 22.5 * scale
+        boom_front_start = driven_x + 1.5 * scale       # 25.5 * scale
 
         # Port sheet half-width: 0.9 keeps the z=+-gap_length/2 edges
         # inside the driven element's cross-section (element_radius 1.0,
         # so 0.1 mm of margin) while staying clear of both boom ends.
-        port_half_width = 0.9
+        port_half_width = 0.9 * scale
 
         # The cone stops at the rear boom end (tip at x=22.5), short of
         # the driven element and of the port window.  Its base stays at
         # x=9 (boom_rear_end - cone_height), exactly as before.
-        cone_height = 13.5
-        cone_large_radius = 6.0
+        cone_height = 13.5 * scale
+        cone_large_radius = 6.0 * scale
         # Must be clearly < element_radius (1.0): at 1.05 the cone's
         # lateral surface would leave razor slivers after any boolean,
         # and 0.75 stays > boom_radius so the boom hole remains interior
         # to the cone wall.
-        cone_small_radius = 0.75
+        cone_small_radius = 0.75 * scale
 
         #
         # ==========================================
@@ -1057,12 +1063,12 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         editor.CreateBox(
             [
                 "NAME:BoxParameters",
-                "XPosition:=", "-80mm",
-                "YPosition:=", "-100mm",
-                "ZPosition:=", "-100mm",
-                "XSize:=", "220mm",
-                "YSize:=", "200mm",
-                "ZSize:=", "200mm"
+                "XPosition:=", f"{-80*scale}mm",
+                "YPosition:=", f"{-100*scale}mm",
+                "ZPosition:=", f"{-100*scale}mm",
+                "XSize:=", f"{220*scale}mm",
+                "YSize:=", f"{200*scale}mm",
+                "ZSize:=", f"{200*scale}mm"
             ],
             [
                 "NAME:Attributes",
@@ -1159,7 +1165,10 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
             design, "Setup1", frequency_ghz=frequency_ghz
         )
 
-        window = hfss_sim.default_sweep(frequency_ghz)
+        # Keep a 0.5 GHz span at 2.5 GHz (unchanged behaviour) and scale the
+        # sweep window with frequency so the band stays ~20 % of f0.
+        sweep_span = max(0.5, 0.2 * frequency_ghz)
+        window = hfss_sim.default_sweep(frequency_ghz, span_ghz=sweep_span)
 
         sweep_info = hfss_sim.create_frequency_sweep(
             design,
@@ -1173,7 +1182,7 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         return {
             "status": "Yagi-Uda prototype geometry created",
             "frequency_ghz": frequency_ghz,
-            "note": "Prototype dimensions are assumed and should be tuned.",
+            "note": "Prototype dimensions scale with frequency (reference 2.5 GHz) and are assumed; tune for best match.",
             "port": port_info,
             "setup": setup_info["setup"],
             "sweep": sweep_info["sweep"],
