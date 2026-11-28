@@ -511,6 +511,8 @@ DESIGN_NAMES = {
     "dipole": "DipoleAntenna",
     "yagi": "YagiUdaPrototype",
     "bsfa": "BSFAntenna",
+    "slot": "SlotAntenna",
+    "loop": "LoopAntenna",
 }
 
 PORT_DEFINITIONS = {
@@ -519,6 +521,8 @@ PORT_DEFINITIONS = {
     "dipole": DIPOLE_PORT,
     "yagi": YAGI_PORT,
     "bsfa": {},
+    "slot": {"sheet": "PortSheet", "impedance": 50},
+    "loop": {"sheet": "PortSheet", "impedance": 50},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -564,6 +568,14 @@ def simulate_antenna(
         )
     elif key == "bsfa":
         build = create_bsfa_band_stop_filter(
+            frequency_ghz=frequency_ghz, **build_kwargs
+        )
+    elif key == "slot":
+        build = create_slot_antenna(
+            frequency_ghz=frequency_ghz, **build_kwargs
+        )
+    elif key == "loop":
+        build = create_loop_antenna(
             frequency_ghz=frequency_ghz, **build_kwargs
         )
     else:
@@ -1138,6 +1150,305 @@ def create_dipole_antenna(frequency_ghz=2.4, use_variables=True):
             ]
         }
 
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
+    """
+    Rectangular slot antenna: a slot cut in a ground plane, fed across the
+    slot by a lumped port. Slot length ~ lambda0/2.
+    """
+    pythoncom.CoInitialize()
+    try:
+        lam0 = 3e8 / (frequency_ghz * 1e9) * 1000.0
+        slot_length = lam0 / 2.0
+        slot_width = max(1.0, lam0 / 20.0)
+        plate = max(60.0, lam0)
+        air = max(100.0, lam0 / 2.0)
+
+        app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
+        desktop = app.GetAppDesktop()
+        project = desktop.NewProject()
+        project.InsertDesign("HFSS", "SlotAntenna", "DrivenModal", "")
+        design = project.SetActiveDesign("SlotAntenna")
+        editor = design.SetActiveEditor("3D Modeler")
+
+        # Ground plane sheet with a slot (hole) cut through it.
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{-plate/2}mm",
+                "YStart:=", f"{-plate/2}mm",
+                "ZStart:=", "0mm",
+                "Width:=", f"{plate}mm",
+                "Height:=", f"{plate}mm",
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Ground"],
+        )
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{-slot_length/2}mm",
+                "YStart:=", f"{-slot_width/2}mm",
+                "ZStart:=", "0mm",
+                "Width:=", f"{slot_length}mm",
+                "Height:=", f"{slot_width}mm",
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Slot"],
+        )
+        editor.Subtract(
+            [
+                "NAME:Selections",
+                "Blank Parts:=", "Ground",
+                "Tool Parts:=", "Slot",
+            ],
+            ["NAME:SubtractParameters", "KeepOriginals:=", False],
+        )
+
+        editor.AssignMaterial(
+            [
+                "NAME:Selections",
+                "Selections:=", "Ground",
+            ],
+            [
+                "NAME:Attributes",
+                "MaterialValue:=", "\"pec\"",
+                "SolveInside:=", False,
+            ],
+        )
+
+        # Port sheet spanning the slot (lumped port).
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{-slot_width/2}mm",
+                "YStart:=", f"{-slot_length/2}mm",
+                "ZStart:=", "0mm",
+                "Width:=", f"{slot_width}mm",
+                "Height:=", f"{slot_length}mm",
+                "WhichAxis:=", "Y",
+            ],
+            ["NAME:Attributes", "Name:=", "PortSheet"],
+        )
+
+        # Air box.
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-air}mm",
+                "YPosition:=", f"{-air}mm",
+                "ZPosition:=", f"{-air}mm",
+                "XSize:=", f"{2*air}mm",
+                "YSize:=", f"{2*air}mm",
+                "ZSize:=", f"{2*air}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "AirBox"],
+        )
+
+        boundary_module = design.GetModule("BoundarySetup")
+        boundary_module.AssignRadiation(
+            [
+                "NAME:Rad1",
+                "Objects:=", ["AirBox"],
+            ]
+        )
+
+        port_info = hfss_sim.assign_lumped_port(
+            design, name="LumpedPort1", sheet="PortSheet",
+            impedance=50, axis="Z",
+        )
+
+        setup = hfss_sim.create_driven_setup(
+            design, "Setup1", frequency_ghz=frequency_ghz,
+        )
+        window = hfss_sim.default_sweep(frequency_ghz)
+        sweep = hfss_sim.create_frequency_sweep(
+            design, "Setup1", "Sweep1",
+            start_ghz=window["start_ghz"],
+            stop_ghz=window["stop_ghz"],
+            count=window["count"],
+        )
+
+        return {
+            "status": "Slot antenna geometry created",
+            "frequency_ghz": frequency_ghz,
+            "slot_length_mm": round(slot_length, 3),
+            "slot_width_mm": round(slot_width, 3),
+            "port": port_info,
+            "setup": setup["setup"],
+            "sweep": sweep["sweep"],
+            "objects": ["Ground", "Slot", "PortSheet", "AirBox"],
+        }
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
+    """
+    Square loop antenna: four sides forming a loop with a feed gap.
+    Side length ~ lambda0/4 (perimeter ~ lambda0).
+    """
+    pythoncom.CoInitialize()
+    try:
+        lam0 = 3e8 / (frequency_ghz * 1e9) * 1000.0
+        side = lam0 / 4.0
+        wire = max(0.5, lam0 / 100.0)
+        gap = max(0.5, lam0 / 100.0)
+        air = max(100.0, lam0 / 2.0)
+
+        app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
+        desktop = app.GetAppDesktop()
+        project = desktop.NewProject()
+        project.InsertDesign("HFSS", "LoopAntenna", "DrivenModal", "")
+        design = project.SetActiveDesign("LoopAntenna")
+        editor = design.SetActiveEditor("3D Modeler")
+
+        # Four sides of the square loop (each a box), leaving a gap on one side.
+        half = side / 2.0
+        # bottom side (with gap in the middle)
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-half}mm",
+                "YPosition:=", f"{-half}mm",
+                "ZPosition:=", "0mm",
+                "XSize:=", f"{side - gap}mm",
+                "YSize:=", f"{wire}mm",
+                "ZSize:=", f"{wire}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "SideBottom"],
+        )
+        # right side
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{half - wire}mm",
+                "YPosition:=", f"{-half}mm",
+                "ZPosition:=", "0mm",
+                "XSize:=", f"{wire}mm",
+                "YSize:=", f"{side}mm",
+                "ZSize:=", f"{wire}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "SideRight"],
+        )
+        # top side
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-half}mm",
+                "YPosition:=", f"{half - wire}mm",
+                "ZPosition:=", "0mm",
+                "XSize:=", f"{side}mm",
+                "YSize:=", f"{wire}mm",
+                "ZSize:=", f"{wire}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "SideTop"],
+        )
+        # left side
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-half}mm",
+                "YPosition:=", f"{-half}mm",
+                "ZPosition:=", "0mm",
+                "XSize:=", f"{wire}mm",
+                "YSize:=", f"{side}mm",
+                "ZSize:=", f"{wire}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "SideLeft"],
+        )
+
+        for obj in ["SideBottom", "SideRight", "SideTop", "SideLeft"]:
+            editor.AssignMaterial(
+                [
+                    "NAME:Selections",
+                    "Selections:=", obj,
+                ],
+                [
+                    "NAME:Attributes",
+                    "MaterialValue:=", "\"pec\"",
+                    "SolveInside:=", False,
+                ],
+            )
+
+        editor.Unite(
+            [
+                "NAME:Selections",
+                "Selections:=", "SideBottom,SideRight,SideTop,SideLeft",
+            ],
+            ["NAME:UniteParameters", "KeepOriginals:=", False],
+        )
+
+        # Rename united body? It keeps first name "SideBottom". Create alias via... just use SideBottom.
+        # Port sheet across the gap (bottom side middle).
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{-gap/2}mm",
+                "YStart:=", f"{-half}mm",
+                "ZStart:=", "0mm",
+                "Width:=", f"{gap}mm",
+                "Height:=", f"{wire}mm",
+                "WhichAxis:=", "Y",
+            ],
+            ["NAME:Attributes", "Name:=", "PortSheet"],
+        )
+
+        # Air box.
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-air}mm",
+                "YPosition:=", f"{-air}mm",
+                "ZPosition:=", f"{-air}mm",
+                "XSize:=", f"{2*air}mm",
+                "YSize:=", f"{2*air}mm",
+                "ZSize:=", f"{2*air}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "AirBox"],
+        )
+
+        boundary_module = design.GetModule("BoundarySetup")
+        boundary_module.AssignRadiation(
+            [
+                "NAME:Rad1",
+                "Objects:=", ["AirBox"],
+            ]
+        )
+
+        port_info = hfss_sim.assign_lumped_port(
+            design, name="LumpedPort1", sheet="PortSheet",
+            impedance=50, axis="Z",
+        )
+
+        setup = hfss_sim.create_driven_setup(
+            design, "Setup1", frequency_ghz=frequency_ghz,
+        )
+        window = hfss_sim.default_sweep(frequency_ghz)
+        sweep = hfss_sim.create_frequency_sweep(
+            design, "Setup1", "Sweep1",
+            start_ghz=window["start_ghz"],
+            stop_ghz=window["stop_ghz"],
+            count=window["count"],
+        )
+
+        return {
+            "status": "Loop antenna geometry created",
+            "frequency_ghz": frequency_ghz,
+            "side_mm": round(side, 3),
+            "wire_mm": round(wire, 3),
+            "port": port_info,
+            "setup": setup["setup"],
+            "sweep": sweep["sweep"],
+            "objects": ["SideBottom", "SideRight", "SideTop", "SideLeft", "PortSheet", "AirBox"],
+        }
     finally:
         pythoncom.CoUninitialize()
 
