@@ -602,9 +602,10 @@ def simulate_antenna(
 
     os.makedirs(results_dir, exist_ok=True)
 
-    if key == "bsfa":
-        # BSFA already carries a wave port ("1"), Setup1 and Sweep1, so do
-        # not run the lumped-port simulation flow; just solve and extract.
+    if key in ("bsfa", "slot"):
+        # These designs already carry a wave port ("1"), Setup1 and Sweep1,
+        # so do not run the lumped-port simulation flow; just solve and
+        # extract.
         simulation = {
             "setup": "Setup1",
             "sweep": "Sweep1",
@@ -1155,10 +1156,6 @@ def create_dipole_antenna(frequency_ghz=2.4, use_variables=True):
 
 
 def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
-    """
-    Rectangular slot antenna: a slot cut in a ground plane, fed across the
-    slot by a lumped port. Slot length ~ lambda0/2.
-    """
     pythoncom.CoInitialize()
     try:
         lam0 = 3e8 / (frequency_ghz * 1e9) * 1000.0
@@ -1174,7 +1171,6 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
         design = project.SetActiveDesign("SlotAntenna")
         editor = design.SetActiveEditor("3D Modeler")
 
-        # Ground plane sheet with a slot (hole) cut through it.
         editor.CreateRectangle(
             [
                 "NAME:RectangleParameters",
@@ -1217,13 +1213,11 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
             ],
             [
                 "NAME:Attributes",
-                "MaterialValue:=", "\"pec\"",
+                "MaterialValue:=", '"pec"',
                 "SolveInside:=", False,
             ],
         )
 
-        # Port sheet spanning the slot (lumped port): vertical plane across the
-        # slot width, integration line along Y.
         editor.CreateRectangle(
             [
                 "NAME:RectangleParameters",
@@ -1238,7 +1232,6 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
             ["NAME:Attributes", "Name:=", "PortSheet"],
         )
 
-        # Air box.
         editor.CreateBox(
             [
                 "NAME:BoxParameters",
@@ -1288,7 +1281,6 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
         }
     finally:
         pythoncom.CoUninitialize()
-
 
 def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
     """
