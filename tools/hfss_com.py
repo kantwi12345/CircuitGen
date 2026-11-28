@@ -1222,17 +1222,18 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
             ],
         )
 
-        # Port sheet spanning the slot (lumped port).
+        # Port sheet spanning the slot (lumped port): vertical plane across the
+        # slot width, integration line along Y.
         editor.CreateRectangle(
             [
                 "NAME:RectangleParameters",
                 "IsCovered:=", True,
-                "XStart:=", f"{-slot_width/2}mm",
-                "YStart:=", f"{-slot_length/2}mm",
+                "XStart:=", "0mm",
+                "YStart:=", f"{-slot_width/2}mm",
                 "ZStart:=", "0mm",
                 "Width:=", f"{slot_width}mm",
-                "Height:=", f"{slot_length}mm",
-                "WhichAxis:=", "Y",
+                "Height:=", f"{max(1.0, slot_width)}mm",
+                "WhichAxis:=", "X",
             ],
             ["NAME:Attributes", "Name:=", "PortSheet"],
         )
@@ -1261,7 +1262,7 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
 
         port_info = hfss_sim.assign_lumped_port(
             design, name="LumpedPort1", sheet="PortSheet",
-            impedance=50, axis="Z",
+            impedance=50, axis="Y",
         )
 
         setup = hfss_sim.create_driven_setup(
@@ -1311,18 +1312,30 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
 
         # Four sides of the square loop (each a box), leaving a gap on one side.
         half = side / 2.0
-        # bottom side (with gap in the middle)
+        # bottom side split around the feed gap
         editor.CreateBox(
             [
                 "NAME:BoxParameters",
                 "XPosition:=", f"{-half}mm",
                 "YPosition:=", f"{-half}mm",
                 "ZPosition:=", "0mm",
-                "XSize:=", f"{side - gap}mm",
+                "XSize:=", f"{half - gap/2}mm",
                 "YSize:=", f"{wire}mm",
                 "ZSize:=", f"{wire}mm",
             ],
-            ["NAME:Attributes", "Name:=", "SideBottom"],
+            ["NAME:Attributes", "Name:=", "SideBottomL"],
+        )
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{gap/2}mm",
+                "YPosition:=", f"{-half}mm",
+                "ZPosition:=", "0mm",
+                "XSize:=", f"{half - gap/2}mm",
+                "YSize:=", f"{wire}mm",
+                "ZSize:=", f"{wire}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "SideBottomR"],
         )
         # right side
         editor.CreateBox(
@@ -1364,7 +1377,7 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
             ["NAME:Attributes", "Name:=", "SideLeft"],
         )
 
-        for obj in ["SideBottom", "SideRight", "SideTop", "SideLeft"]:
+        for obj in ["SideBottomL", "SideBottomR", "SideRight", "SideTop", "SideLeft"]:
             editor.AssignMaterial(
                 [
                     "NAME:Selections",
@@ -1380,7 +1393,7 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
         editor.Unite(
             [
                 "NAME:Selections",
-                "Selections:=", "SideBottom,SideRight,SideTop,SideLeft",
+                "Selections:=", "SideBottomL,SideBottomR,SideRight,SideTop,SideLeft",
             ],
             ["NAME:UniteParameters", "KeepOriginals:=", False],
         )
@@ -1392,10 +1405,10 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
                 "NAME:RectangleParameters",
                 "IsCovered:=", True,
                 "XStart:=", f"{-gap/2}mm",
-                "YStart:=", f"{-half}mm",
+                "YStart:=", f"{-half + wire/2}mm",
                 "ZStart:=", "0mm",
-                "Width:=", f"{gap}mm",
-                "Height:=", f"{wire}mm",
+                "Width:=", f"{wire}mm",
+                "Height:=", f"{gap}mm",
                 "WhichAxis:=", "Y",
             ],
             ["NAME:Attributes", "Name:=", "PortSheet"],
@@ -1425,7 +1438,7 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
 
         port_info = hfss_sim.assign_lumped_port(
             design, name="LumpedPort1", sheet="PortSheet",
-            impedance=50, axis="Z",
+            impedance=50, axis="X",
         )
 
         setup = hfss_sim.create_driven_setup(
@@ -1447,7 +1460,7 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
             "port": port_info,
             "setup": setup["setup"],
             "sweep": sweep["sweep"],
-            "objects": ["SideBottom", "SideRight", "SideTop", "SideLeft", "PortSheet", "AirBox"],
+            "objects": ["SideBottomL", "SideBottomR", "SideRight", "SideTop", "SideLeft", "PortSheet", "AirBox"],
         }
     finally:
         pythoncom.CoUninitialize()

@@ -209,6 +209,8 @@ def integration_line(positions, axis="Z"):
         index = 2
     elif axis.upper() == "X":
         index = 0
+    elif axis.upper() == "Y":
+        index = 1
     else:
         raise ValueError(f"unsupported port axis: {axis}")
 
