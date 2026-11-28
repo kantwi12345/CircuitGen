@@ -22,6 +22,7 @@ from tools.hfss_com import (
     create_bsfa_band_stop_filter,
     create_slot_antenna,
     create_loop_antenna,
+    create_horn_antenna,
     simulate_antenna,
 )
 app = FastAPI()
@@ -238,6 +239,18 @@ def build_antenna(req: AntennaRequest):
     if antenna_type in ("loop",):
         try:
             return create_loop_antenna(
+                frequency_ghz=req.frequency_ghz
+            )
+        except Exception as exc:      # noqa: BLE001 - HFSS COM errors
+            return {
+                "error": str(exc),
+                "antenna_type": antenna_type,
+                "frequency_ghz": req.frequency_ghz,
+            }
+
+    if antenna_type in ("horn",):
+        try:
+            return create_horn_antenna(
                 frequency_ghz=req.frequency_ghz
             )
         except Exception as exc:      # noqa: BLE001 - HFSS COM errors

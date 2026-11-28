@@ -513,6 +513,7 @@ DESIGN_NAMES = {
     "bsfa": "BSFAntenna",
     "slot": "SlotAntenna",
     "loop": "LoopAntenna",
+    "horn": "HornAntenna",
 }
 
 PORT_DEFINITIONS = {
@@ -523,6 +524,7 @@ PORT_DEFINITIONS = {
     "bsfa": {},
     "slot": {"sheet": "PortSheet", "impedance": 50},
     "loop": {"sheet": "PortSheet", "impedance": 50},
+    "horn": {},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -578,6 +580,10 @@ def simulate_antenna(
         build = create_loop_antenna(
             frequency_ghz=frequency_ghz, **build_kwargs
         )
+    elif key == "horn":
+        build = create_horn_antenna(
+            frequency_ghz=frequency_ghz, **build_kwargs
+        )
     else:
         build = create_yagi_uda_antenna_prototype(
             frequency_ghz=frequency_ghz, **build_kwargs
@@ -602,7 +608,7 @@ def simulate_antenna(
 
     os.makedirs(results_dir, exist_ok=True)
 
-    if key in ("bsfa", "slot"):
+    if key in ("bsfa", "horn"):
         # These designs already carry a wave port ("1"), Setup1 and Sweep1,
         # so do not run the lumped-port simulation flow; just solve and
         # extract.
@@ -1880,5 +1886,182 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
             ]
         }
 
+    finally:
+        pythoncom.CoUninitialize()
+def create_horn_antenna(frequency_ghz=10.0, use_variables=True):
+    pythoncom.CoInitialize()
+    try:
+        a0, b0, Lw0 = 22.86, 10.16, 30.0
+        A0, B0, Lh0 = 133.86, 91.0, 154.4
+        f0 = 10.0
+        f_start0, f_stop0 = 8.2, 12.4
+
+        scale = f0 / frequency_ghz
+        a = a0 * scale
+        b = b0 * scale
+        Lw = Lw0 * scale
+        A = A0 * scale
+        B = B0 * scale
+        Lh = Lh0 * scale
+        lam0 = 299.792458 / frequency_ghz
+        pad = lam0 / 4.0
+        sweep_start = f_start0 * (frequency_ghz / f0)
+        sweep_stop = f_stop0 * (frequency_ghz / f0)
+
+        app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
+        desktop = app.GetAppDesktop()
+        project = desktop.NewProject()
+        project.InsertDesign("HFSS", "HornAntenna", "DrivenModal", "")
+        design = project.SetActiveDesign("HornAntenna")
+        editor = design.SetActiveEditor("3D Modeler")
+
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-a/2}mm",
+                "YPosition:=", f"{-b/2}mm",
+                "ZPosition:=", "0mm",
+                "XSize:=", f"{a}mm",
+                "YSize:=", f"{b}mm",
+                "ZSize:=", f"{Lw}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "Waveguide"],
+        )
+
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{-a/2}mm",
+                "YStart:=", f"{-b/2}mm",
+                "ZStart:=", f"{Lw}mm",
+                "Width:=", f"{a}mm",
+                "Height:=", f"{b}mm",
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Flare"],
+        )
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{-A/2}mm",
+                "YStart:=", f"{-B/2}mm",
+                "ZStart:=", f"{Lw + Lh}mm",
+                "Width:=", f"{A}mm",
+                "Height:=", f"{B}mm",
+                "WhichAxis:=", "Z",
+            ],
+            ["NAME:Attributes", "Name:=", "Aperture"],
+        )
+
+        editor.Connect(["NAME:Selections", "Selections:=", "Flare,Aperture"])
+
+        editor.Unite(
+            [
+                "NAME:Selections",
+                "Selections:=", "Waveguide,Flare",
+            ],
+            ["NAME:UniteParameters", "KeepOriginals:=", False],
+        )
+
+        region_x0 = -A/2 - pad
+        region_x1 = A/2 + pad
+        region_y0 = -B/2 - pad
+        region_y1 = B/2 + pad
+        region_z0 = 0.0
+        region_z1 = Lw + Lh + pad
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{region_x0}mm",
+                "YPosition:=", f"{region_y0}mm",
+                "ZPosition:=", f"{region_z0}mm",
+                "XSize:=", f"{region_x1 - region_x0}mm",
+                "YSize:=", f"{region_y1 - region_y0}mm",
+                "ZSize:=", f"{region_z1 - region_z0}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "Region"],
+        )
+
+        horn_faces = list(editor.GetFaceIDs("Waveguide"))
+        bottom_face = None
+        wall_faces = []
+        for fid in horn_faces:
+            cx, cy, cz = editor.GetFaceCenter(fid)
+            cz = float(cz)
+            if abs(cz - 0.0) < 1e-6:
+                bottom_face = fid
+            elif abs(cz - (Lw + Lh)) < 1e-6:
+                pass
+            else:
+                wall_faces.append(fid)
+
+        boundary_module = design.GetModule("BoundarySetup")
+        if wall_faces:
+            boundary_module.AssignPerfectE(
+                [
+                    "NAME:Horn_walls",
+                    "Faces:=", [int(f) for f in wall_faces],
+                    "InfGroundPlane:=", False,
+                ]
+            )
+
+        boundary_module.AssignRadiation(
+            [
+                "NAME:Rad1",
+                "Objects:=", ["Region"],
+            ]
+        )
+
+        boundary_module.AssignWavePort(
+            [
+                "NAME:1",
+                "Faces:=", [int(bottom_face)],
+                "NumModes:=", 1,
+                "RenormalizeAllTerminals:=", True,
+                "DoDeembed:=", False,
+                [
+                    "NAME:Modes",
+                    [
+                        "NAME:Mode1",
+                        "ModeNum:=", 1,
+                        "UseIntLine:=", True,
+                        [
+                            "NAME:IntLine",
+                            "Start:=", [f"0mm", f"{-b/2}mm", "0mm"],
+                            "End:=", [f"0mm", f"{b/2}mm", "0mm"],
+                        ],
+                        "AlignmentGroup:=", 0,
+                    ],
+                ],
+                "ShowReporterFilter:=", False,
+                "ReporterFilter:=", [True],
+            ]
+        )
+
+        setup = hfss_sim.create_driven_setup(
+            design, "Setup1", frequency_ghz=frequency_ghz,
+            max_delta_s=0.02, max_passes=10,
+        )
+
+        sweep_info = hfss_sim.create_frequency_sweep(
+            design,
+            "Setup1",
+            "Sweep1",
+            start_ghz=sweep_start,
+            stop_ghz=sweep_stop,
+            count=101,
+        )
+
+        return {
+            "status": "Horn antenna geometry created",
+            "frequency_ghz": frequency_ghz,
+            "preset": "xband",
+            "port": {"name": "1", "type": "wave"},
+            "setup": "Setup1",
+            "sweep": "Sweep1",
+            "objects": ["Waveguide", "Flare", "Region"],
+        }
     finally:
         pythoncom.CoUninitialize()
