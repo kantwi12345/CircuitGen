@@ -514,6 +514,7 @@ DESIGN_NAMES = {
     "slot": "SlotAntenna",
     "loop": "LoopAntenna",
     "horn": "HornAntenna",
+    "lpda": "LPDAAntenna",
 }
 
 PORT_DEFINITIONS = {
@@ -525,6 +526,7 @@ PORT_DEFINITIONS = {
     "slot": {"sheet": "PortSheet", "impedance": 50},
     "loop": {"sheet": "PortSheet", "impedance": 50},
     "horn": {},
+    "lpda": {},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -584,6 +586,10 @@ def simulate_antenna(
         build = create_horn_antenna(
             frequency_ghz=frequency_ghz, **build_kwargs
         )
+    elif key == "lpda":
+        build = create_lpda_antenna(
+            frequency_ghz=frequency_ghz, **build_kwargs
+        )
     else:
         build = create_yagi_uda_antenna_prototype(
             frequency_ghz=frequency_ghz, **build_kwargs
@@ -608,7 +614,7 @@ def simulate_antenna(
 
     os.makedirs(results_dir, exist_ok=True)
 
-    if key in ("bsfa", "horn", "slot", "loop"):
+    if key in ("bsfa", "horn", "slot", "loop", "lpda"):
         # These designs already carry a port ("1"), Setup1 and Sweep1, so do
         # not run the lumped-port simulation flow; just solve and extract.
         # so do not run the lumped-port simulation flow; just solve and
@@ -630,7 +636,7 @@ def simulate_antenna(
         if solve:
             hfss_sim.solve_setup(design, "Setup1")
             simulation["solved"] = True
-            _sweep = "Sweep" if key == "loop" else "Sweep1"
+            _sweep = "Sweep" if key in ("loop", "lpda") else "Sweep1"
             solution = f"Setup1 : {_sweep}"
             data = hfss_sim.extract_s_parameters(
                 design, solution, results_dir, port_count=port_count
@@ -2121,6 +2127,254 @@ def create_horn_antenna(frequency_ghz=10.0, use_variables=True):
             "setup": "Setup1",
             "sweep": "Sweep1",
             "objects": ["Waveguide", "Flare", "Region"],
+        }
+    finally:
+        pythoncom.CoUninitialize()
+
+def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
+    pythoncom.CoInitialize()
+    try:
+        tau, sigma = 0.88, 0.16
+        h1, a1 = 75.0, 1.5
+        N_ELEMENTS = 10
+        boom_sep = 4.0
+        boom_r = 1.0
+        port_len = 2.0
+        Z_PORT = 100
+        f_low0, f_high0 = 1.0, 3.0
+        f_solve0 = 2.0
+
+        scale = f_low0 / frequency_ghz
+        tau_s = tau
+        sigma_s = sigma
+        h1s = h1 * scale
+        a1s = a1 * scale
+        boom_sep_s = boom_sep * scale
+        boom_r_s = boom_r * scale
+        port_len_s = port_len * scale
+        zb = boom_sep_s / 2.0
+
+        # Element parameters.
+        elements = []
+        y = 0.0
+        for n in range(1, N_ELEMENTS + 1):
+            hl = h1s * (tau_s ** (n - 1))
+            an = a1s * (tau_s ** (n - 1))
+            elements.append((n, hl, y, an))
+            y += 4 * sigma_s * hl
+        y_last = elements[-1][2]
+        y_end = y_last + 2 * boom_r_s + port_len_s
+
+        lam_low = 299.792458 / (f_low0 * (frequency_ghz / f_low0))  # = 299.792458/frequency_ghz? 
+        # Actually reference wavelength at f_low0=1GHz scaled: lam = 299.792458 / (f_low0 * scale_inv)... 
+        # Simpler: pad based on lowest operating frequency = frequency_ghz * (f_low0/f_solve0)? 
+        # Use pad = lam0/4 where lam0 is at the lowest band edge = frequency_ghz*(f_low0/f_solve0)*... 
+        # Keep it simple: pad = (299.792458 / frequency_ghz) / 4 * (f_solve0 / f_low0)
+        pad = (299.792458 / frequency_ghz) * (f_solve0 / f_low0) / 4.0
+        f_solve = f_solve0 * (frequency_ghz / f_low0)
+        f_low = f_low0 * (frequency_ghz / f_low0)
+        f_high = f_high0 * (frequency_ghz / f_low0)
+
+        app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
+        desktop = app.GetAppDesktop()
+        project = desktop.NewProject()
+        project.InsertDesign("HFSS", "LPDAAntenna", "DrivenModal", "")
+        design = project.SetActiveDesign("LPDAAntenna")
+        editor = design.SetActiveEditor("3D Modeler")
+
+        # Booms (cylinders along Y).
+        editor.CreateCylinder(
+            [
+                "NAME:CylinderParameters",
+                "XCenter:=", "0mm",
+                "YCenter:=", "0mm",
+                "ZCenter:=", f"{zb}mm",
+                "Radius:=", f"{boom_r_s}mm",
+                "Height:=", f"{y_end}mm",
+                "WhichAxis:=", "Y",
+            ],
+            ["NAME:Attributes", "Name:=", "Boom_Top"],
+        )
+        editor.CreateCylinder(
+            [
+                "NAME:CylinderParameters",
+                "XCenter:=", "0mm",
+                "YCenter:=", "0mm",
+                "ZCenter:=", f"{-zb}mm",
+                "Radius:=", f"{boom_r_s}mm",
+                "Height:=", f"{y_end}mm",
+                "WhichAxis:=", "Y",
+            ],
+            ["NAME:Attributes", "Name:=", "Boom_Bottom"],
+        )
+
+        top_parts = ["Boom_Top"]
+        bot_parts = ["Boom_Bottom"]
+        for n, hl, yn, an in elements:
+            pos_on_top = (n % 2 == 1)
+            z_pos = zb if pos_on_top else -zb
+            z_neg = -zb if pos_on_top else zb
+            # +X arm
+            editor.CreateCylinder(
+                [
+                    "NAME:CylinderParameters",
+                    "XCenter:=", "0mm",
+                    "YCenter:=", f"{yn}mm",
+                    "ZCenter:=", f"{z_pos}mm",
+                    "Radius:=", f"{an}mm",
+                    "Height:=", f"{hl}mm",
+                    "WhichAxis:=", "X",
+                ],
+                ["NAME:Attributes", "Name:=", f"Arm{n}_pos"],
+            )
+            # -X arm
+            editor.CreateCylinder(
+                [
+                    "NAME:CylinderParameters",
+                    "XCenter:=", f"{-hl}mm",
+                    "YCenter:=", f"{yn}mm",
+                    "ZCenter:=", f"{z_neg}mm",
+                    "Radius:=", f"{an}mm",
+                    "Height:=", f"{hl}mm",
+                    "WhichAxis:=", "X",
+                ],
+                ["NAME:Attributes", "Name:=", f"Arm{n}_neg"],
+            )
+            if pos_on_top:
+                top_parts.append(f"Arm{n}_pos")
+                bot_parts.append(f"Arm{n}_neg")
+            else:
+                bot_parts.append(f"Arm{n}_pos")
+                top_parts.append(f"Arm{n}_neg")
+
+        # Unite into two solids.
+        editor.Unite(
+            [
+                "NAME:Selections",
+                "Selections:=", ",".join(top_parts),
+            ],
+            ["NAME:UniteParameters", "KeepOriginals:=", False],
+        )
+        editor.Unite(
+            [
+                "NAME:Selections",
+                "Selections:=", ",".join(bot_parts),
+            ],
+            ["NAME:UniteParameters", "KeepOriginals:=", False],
+        )
+
+        # Rename: united solid keeps first name (Boom_Top / Boom_Bottom). Rename via editor? 
+        # COM: RenameObject? Use ChangeProperty? Simpler: leave as Boom_Top/Boom_Bottom.
+
+        # Assign PEC material.
+        for obj in ["Boom_Top", "Boom_Bottom"]:
+            editor.AssignMaterial(
+                [
+                    "NAME:Selections",
+                    "Selections:=", obj,
+                ],
+                [
+                    "NAME:Attributes",
+                    "MaterialValue:=", '"pec"',
+                    "SolveInside:=", False,
+                ],
+            )
+
+        # Port sheet: rectangle in YZ plane at x=0, y = y_end - port_len.
+        gap_z = boom_sep_s - 2 * boom_r_s
+        y_port0 = y_end - port_len_s
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", "0mm",
+                "YStart:=", f"{y_port0}mm",
+                "ZStart:=", f"{-gap_z/2}mm",
+                "Width:=", f"{port_len_s}mm",
+                "Height:=", f"{gap_z}mm",
+                "WhichAxis:=", "X",
+            ],
+            ["NAME:Attributes", "Name:=", "Port1"],
+        )
+
+        # Air region.
+        ext_x = h1s + pad
+        ext_y = y_end + pad
+        ext_z = zb + a1s + pad
+        editor.CreateBox(
+            [
+                "NAME:BoxParameters",
+                "XPosition:=", f"{-ext_x}mm",
+                "YPosition:=", f"{-pad}mm",
+                "ZPosition:=", f"{-ext_z}mm",
+                "XSize:=", f"{2*ext_x}mm",
+                "YSize:=", f"{y_end + 2*pad}mm",
+                "ZSize:=", f"{2*ext_z}mm",
+            ],
+            ["NAME:Attributes", "Name:=", "Region"],
+        )
+
+        boundary_module = design.GetModule("BoundarySetup")
+        boundary_module.AssignRadiation(
+            [
+                "NAME:Rad1",
+                "Objects:=", ["Region"],
+            ]
+        )
+
+        # Lumped port named "1" on Port1, integration line along Z.
+        face, positions = hfss_sim.sheet_geometry(editor, "Port1")
+        boundary_module.AssignWavePort(
+            [
+                "NAME:1",
+                "Faces:=", [int(face)],
+                "NumModes:=", 1,
+                "DoDeembed:=", False,
+                "RenormalizeAllTerminals:=", True,
+                [
+                    "NAME:Modes",
+                    [
+                        "NAME:Mode1",
+                        "ModeNum:=", 1,
+                        "UseIntLine:=", True,
+                        [
+                            "NAME:IntLine",
+                            "Start:=", [f"0mm", f"{y_end - port_len_s/2}mm", f"{-gap_z/2}mm"],
+                            "End:=", [f"0mm", f"{y_end - port_len_s/2}mm", f"{gap_z/2}mm"],
+                        ],
+                        "AlignmentGroup:=", 0,
+                        "CharImp:=", "Zpi",
+                        "RenormImp:=", f"{Z_PORT}ohm",
+                    ],
+                ],
+                "ShowReporterFilter:=", False,
+                "ReporterFilter:=", [True],
+                "Impedance:=", f"{Z_PORT}ohm",
+            ]
+        )
+
+        setup = hfss_sim.create_driven_setup(
+            design, "Setup1", frequency_ghz=f_solve,
+            max_delta_s=0.02, max_passes=10,
+        )
+
+        sweep_info = hfss_sim.create_frequency_sweep(
+            design,
+            "Setup1",
+            "Sweep",
+            start_ghz=f_low,
+            stop_ghz=f_high,
+            count=101,
+        )
+
+        return {
+            "status": "LPDA geometry created",
+            "frequency_ghz": frequency_ghz,
+            "elements": N_ELEMENTS,
+            "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
+            "setup": "Setup1",
+            "sweep": "Sweep",
+            "objects": ["LPDA_Top", "LPDA_Bottom", "Port1", "Region"],
         }
     finally:
         pythoncom.CoUninitialize()
