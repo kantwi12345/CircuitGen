@@ -537,6 +537,9 @@ PORT_DEFINITIONS = {
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
 
+# Keep PyAEDT desktop instances alive so HFSS stays open for the user.
+_PYAEDT_KEEPALIVE = []
+
 
 def simulate_antenna(
     antenna_type="monopole",
@@ -2407,7 +2410,7 @@ def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
         project="HelixAntenna",
         design="Helix",
         solution_type="Modal",
-        non_graphical=True,
+        non_graphical=False,
         new_desktop=True,
     )
     modeler = hfss.modeler
@@ -2541,11 +2544,7 @@ def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
         except Exception as e:
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
-    try:
-        hfss.release_desktop()
-    except Exception:
-        pass
-
+    _PYAEDT_KEEPALIVE.append(hfss)
     return result
 
 def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
@@ -2602,7 +2601,7 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
         project="VivaldiAntenna",
         design="Vivaldi",
         solution_type="Modal",
-        non_graphical=True,
+        non_graphical=False,
         new_desktop=True,
     )
     modeler = hfss.modeler
@@ -2696,11 +2695,7 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
         except Exception as e:
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
-    try:
-        hfss.release_desktop()
-    except Exception:
-        pass
-
+    _PYAEDT_KEEPALIVE.append(hfss)
     return result
 
 def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
@@ -2745,7 +2740,7 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
         project="PatchArrayAntenna",
         design="PatchArray",
         solution_type="Modal",
-        non_graphical=True,
+        non_graphical=False,
         new_desktop=True,
     )
     modeler = hfss.modeler
@@ -2855,9 +2850,5 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
         except Exception as e:
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
-    try:
-        hfss.release_desktop()
-    except Exception:
-        pass
-
+    _PYAEDT_KEEPALIVE.append(hfss)
     return result
