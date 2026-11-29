@@ -516,6 +516,7 @@ DESIGN_NAMES = {
     "horn": "HornAntenna",
     "lpda": "LPDAAntenna",
     "helix": "Helix",
+    "vivaldi": "Vivaldi",
 }
 
 PORT_DEFINITIONS = {
@@ -529,6 +530,7 @@ PORT_DEFINITIONS = {
     "horn": {},
     "lpda": {},
     "helix": {},
+    "vivaldi": {},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -596,14 +598,18 @@ def simulate_antenna(
         build = create_helix_antenna(
             frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
         )
+    elif key == "vivaldi":
+        build = create_vivaldi_antenna(
+            frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
+        )
     else:
         build = create_yagi_uda_antenna_prototype(
             frequency_ghz=frequency_ghz, **build_kwargs
         )
 
-    # Helix is built/solved/extracted via PyAEDT (separate instance), so
+    # These are built/solved/extracted via PyAEDT (separate instance), so
     # skip the COM-based find/solve/extract flow.
-    if key == "helix":
+    if key in ("helix", "vivaldi"):
         return {
             "antenna_type": key,
             "frequency_ghz": frequency_ghz,
@@ -2526,6 +2532,161 @@ def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
                 "solved": True,
                 "s_parameters": ts,
             }
+        except Exception as e:
+            result["simulation"] = {"solved": True, "extract_error": str(e)}
+
+    try:
+        hfss.release_desktop()
+    except Exception:
+        pass
+
+    return result
+
+def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
+    import math
+    from pyaedt import Hfss
+
+    f0 = 6.5
+    scale = f0 / frequency_ghz
+    W_sub0, L_sub0, h0 = 50.0, 65.0, 1.6
+    Wf0 = 3.0
+    L_taper0 = 50.0
+    W_mouth0 = 44.0
+    R_in0 = 0.053
+    R_out0 = 0.02
+    N_PTS = 41
+    Z_PORT = 50
+    f_low0, f_high0 = 3.0, 10.0
+    f_solve0 = 6.5
+
+    W_sub = W_sub0 * scale
+    L_sub = L_sub0 * scale
+    h = h0 * scale
+    Wf = Wf0 * scale
+    L_taper = L_taper0 * scale
+    W_mouth = W_mouth0 * scale
+    R_in = R_in0 / scale
+    R_out = R_out0 / scale
+    f_low = f_low0 * (frequency_ghz / f0)
+    f_high = f_high0 * (frequency_ghz / f0)
+    f_solve = frequency_ghz
+    x0 = Wf / 2
+    xm = W_mouth / 2
+    xe = W_sub / 2
+    y0 = L_sub - L_taper
+    lam_low = 299.792458 / f_low
+    pad = lam_low / 4.0
+
+    def x_inner(t):
+        return -x0 + (xm + x0) * (math.exp(R_in * t) - 1) / (math.exp(R_in * L_taper) - 1)
+
+    def x_outer(t):
+        return x0 + (xe - x0) * (math.exp(R_out * t) - 1) / (math.exp(R_out * L_taper) - 1)
+
+    ts = [L_taper * i / (N_PTS - 1) for i in range(N_PTS)]
+
+    def outline(z, mirror):
+        s = -1.0 if mirror else 1.0
+        pts = [[-x0 * s, 0, z], [x0 * s, 0, z]]
+        pts += [[x_outer(t) * s, y0 + t, z] for t in ts]
+        pts += [[x_inner(t) * s, y0 + t, z] for t in reversed(ts)]
+        return pts
+
+    hfss = Hfss(
+        project="VivaldiAntenna",
+        design="Vivaldi",
+        solution_type="Modal",
+        non_graphical=True,
+        new_desktop=True,
+    )
+    modeler = hfss.modeler
+    modeler.model_units = "mm"
+
+    hfss["h"] = f"{h}mm"
+    hfss["Wf"] = f"{Wf}mm"
+
+    substrate = modeler.create_box(
+        origin=[-W_sub / 2, 0, 0],
+        sizes=[W_sub, L_sub, h],
+        name="Substrate",
+        material="FR4_epoxy",
+    )
+
+    top = modeler.create_polyline(
+        outline(h, mirror=False),
+        cover_surface=True,
+        close_surface=True,
+        name="Top_Conductor",
+    )
+    bottom = modeler.create_polyline(
+        outline(0.0, mirror=True),
+        cover_surface=True,
+        close_surface=True,
+        name="Bottom_Conductor",
+    )
+
+    hfss.assign_perfecte_to_sheets(["Top_Conductor", "Bottom_Conductor"], name="PerfE1")
+
+    # Port sheet.
+    port_origin = [-x0, 0, 0]
+    port = modeler.create_rectangle(
+        orientation="ZX", origin=port_origin, sizes=[h, Wf], name="Port1"
+    )
+    bb = port.bounding_box
+    if abs((bb[3] - bb[0]) - Wf) > 1e-6 or abs((bb[5] - bb[2]) - h) > 1e-6:
+        port.delete()
+        port = modeler.create_rectangle(
+            orientation="ZX", origin=port_origin, sizes=[Wf, h], name="Port1"
+        )
+
+    # Air region.
+    region = modeler.create_region(
+        pad_value=[pad] * 6,
+        pad_type="Absolute Offset",
+        name="Region",
+    )
+
+    hfss.assign_radiation_boundary_to_objects("Region", name="Rad1")
+    hfss.lumped_port(
+        assignment="Port1",
+        integration_line=[[0, 0, 0], [0, 0, h]],
+        impedance=Z_PORT,
+        name="1",
+        renormalize=True,
+    )
+
+    setup = hfss.create_setup("Setup1")
+    setup.props["Frequency"] = f"{f_solve}GHz"
+    setup.props["MaximumPasses"] = 10
+    setup.props["MinimumPasses"] = 2
+    setup.props["MaxDeltaS"] = 0.02
+    setup.props["BasisOrder"] = 1
+    setup.update()
+    setup.create_frequency_sweep(
+        unit="GHz",
+        name="Sweep",
+        start_frequency=f_low,
+        stop_frequency=f_high,
+        sweep_type="Interpolating",
+        save_fields=False,
+    )
+
+    hfss.save_project()
+
+    result = {
+        "status": "Vivaldi antenna geometry created",
+        "frequency_ghz": frequency_ghz,
+        "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
+        "setup": "Setup1",
+        "sweep": "Sweep",
+        "objects": ["Substrate", "Top_Conductor", "Bottom_Conductor", "Port1", "Region"],
+    }
+
+    if solve:
+        hfss.analyze()
+        try:
+            ts = hfss.get_touchstone_data(setup="Setup1", sweep="Sweep")
+            result["simulation"] = {"solved": True, "touchstone": ts}
         except Exception as e:
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
