@@ -636,7 +636,7 @@ def simulate_antenna(
         if solve:
             hfss_sim.solve_setup(design, "Setup1")
             simulation["solved"] = True
-            _sweep = "Sweep" if key in ("loop", "lpda") else "Sweep1"
+            _sweep = "Sweep" if key == "loop" else "Sweep1"
             solution = f"Setup1 : {_sweep}"
             data = hfss_sim.extract_s_parameters(
                 design, solution, results_dir, port_count=port_count
@@ -1334,7 +1334,6 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
         )
 
         # Lumped port named "1" on Port1 sheet, integration line along Z.
-        face, positions = hfss_sim.sheet_geometry(editor, "Port1")
         boundary_module.AssignLumpedPort(
             [
                 "NAME:1",
@@ -2322,35 +2321,10 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
             ]
         )
 
-        # Lumped port named "1" on Port1, integration line along Z.
-        face, positions = hfss_sim.sheet_geometry(editor, "Port1")
-        boundary_module.AssignWavePort(
-            [
-                "NAME:1",
-                "Faces:=", [int(face)],
-                "NumModes:=", 1,
-                "DoDeembed:=", False,
-                "RenormalizeAllTerminals:=", True,
-                [
-                    "NAME:Modes",
-                    [
-                        "NAME:Mode1",
-                        "ModeNum:=", 1,
-                        "UseIntLine:=", True,
-                        [
-                            "NAME:IntLine",
-                            "Start:=", [f"0mm", f"{y_end - port_len_s/2}mm", f"{-gap_z/2}mm"],
-                            "End:=", [f"0mm", f"{y_end - port_len_s/2}mm", f"{gap_z/2}mm"],
-                        ],
-                        "AlignmentGroup:=", 0,
-                        "CharImp:=", "Zpi",
-                        "RenormImp:=", f"{Z_PORT}ohm",
-                    ],
-                ],
-                "ShowReporterFilter:=", False,
-                "ReporterFilter:=", [True],
-                "Impedance:=", f"{Z_PORT}ohm",
-            ]
+        # Lumped port on Port1, integration line along Z.
+        port_info = hfss_sim.assign_lumped_port(
+            design, name="LumpedPort1", sheet="Port1",
+            impedance=Z_PORT, axis="Z",
         )
 
         setup = hfss_sim.create_driven_setup(
@@ -2373,7 +2347,7 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
             "elements": N_ELEMENTS,
             "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
             "setup": "Setup1",
-            "sweep": "Sweep",
+            "sweep": "Sweep1",
             "objects": ["LPDA_Top", "LPDA_Bottom", "Port1", "Region"],
         }
     finally:
