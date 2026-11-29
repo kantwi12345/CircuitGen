@@ -515,6 +515,7 @@ DESIGN_NAMES = {
     "loop": "LoopAntenna",
     "horn": "HornAntenna",
     "lpda": "LPDAAntenna",
+    "helix": "Helix",
 }
 
 PORT_DEFINITIONS = {
@@ -527,6 +528,7 @@ PORT_DEFINITIONS = {
     "loop": {"sheet": "PortSheet", "impedance": 50},
     "horn": {},
     "lpda": {},
+    "helix": {},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -590,10 +592,24 @@ def simulate_antenna(
         build = create_lpda_antenna(
             frequency_ghz=frequency_ghz, **build_kwargs
         )
+    elif key == "helix":
+        build = create_helix_antenna(
+            frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
+        )
     else:
         build = create_yagi_uda_antenna_prototype(
             frequency_ghz=frequency_ghz, **build_kwargs
         )
+
+    # Helix is built/solved/extracted via PyAEDT (separate instance), so
+    # skip the COM-based find/solve/extract flow.
+    if key == "helix":
+        return {
+            "antenna_type": key,
+            "frequency_ghz": frequency_ghz,
+            "build": build,
+            "simulation": build.get("simulation", {"solved": solve}),
+        }
 
     # the generators tear COM down when they return, so re-arm it and pick
     # up the design they just created
@@ -2352,3 +2368,170 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
         }
     finally:
         pythoncom.CoUninitialize()
+
+def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
+    from pyaedt import Hfss
+    import os
+
+    f0 = 2.4
+    scale = f0 / frequency_ghz
+    lam0 = 299.792458 / frequency_ghz
+    D = (299.792458 / f0) / 3.141592653589793 * scale   # helix diameter
+    S = 0.25 * (299.792458 / f0) * scale                  # pitch
+    N = 6
+    a = 1.5 * scale                                     # wire radius
+    G_R = 50.0 * scale                                  # ground disk radius
+    G_T = 1.0 * scale                                   # ground disk thickness
+    gap = 2.0 * scale                                   # feed gap
+    Z_PORT = 140
+    WIRE_MATERIAL = "pec"
+    f_start = 1.8 * (frequency_ghz / f0)
+    f_stop = 3.2 * (frequency_ghz / f0)
+    f_solve = frequency_ghz
+    pad = lam0 / 4.0
+    z0 = gap + a
+
+    hfss = Hfss(
+        project="HelixAntenna",
+        design="Helix",
+        solution_type="Modal",
+        non_graphical=True,
+        new_desktop=True,
+    )
+    modeler = hfss.modeler
+    modeler.model_units = "mm"
+
+    hfss["D"] = f"{D:.4f}mm"
+    hfss["S"] = f"{S:.4f}mm"
+    hfss["a"] = f"{a}mm"
+    hfss["f0"] = f"{frequency_ghz}GHz"
+
+    # Ground disk (top face at z=0).
+    ground = modeler.create_cylinder(
+        orientation="Z",
+        origin=[0, 0, -G_T],
+        radius=G_R,
+        height=G_T,
+        name="Ground",
+        material="pec",
+    )
+
+    # Helix wire profile (circle in XZ plane).
+    profile = modeler.create_circle(
+        orientation="ZX",
+        origin=[D / 2, 0, z0],
+        radius=a,
+        name="Helix",
+        material=WIRE_MATERIAL,
+    )
+    # Create the helix by sweeping the profile around Z.
+    try:
+        modeler.create_helix(
+            assignment=profile.name,
+            origin=[0, 0, 0],
+            x_start_dir=0, y_start_dir=0, z_start_dir=1,
+            turns=N, right_hand=True, thread=S,
+        )
+    except Exception as e:
+        # Fallback: if create_helix unavailable, build as polyline + sweep (best effort)
+        raise RuntimeError(f"create_helix failed: {e}")
+
+    helix = modeler["Helix"]
+
+    # Feed post.
+    post = modeler.create_cylinder(
+        orientation="Z",
+        origin=[D / 2, 0, gap],
+        radius=a,
+        height=z0 - gap,
+        name="Feed_post",
+        material=WIRE_MATERIAL,
+    )
+    united = modeler.unite(["Helix", "Feed_post"])
+    helix = modeler[united]
+    helix.name = "Helix"
+
+    # Port sheet.
+    port_origin = [D / 2 - a, 0, 0]
+    port = modeler.create_rectangle(
+        orientation="ZX", origin=port_origin, sizes=[gap, 2 * a], name="Port1"
+    )
+    bb = port.bounding_box
+    if abs((bb[3] - bb[0]) - 2 * a) > 1e-6 or abs((bb[5] - bb[2]) - gap) > 1e-6:
+        port.delete()
+        port = modeler.create_rectangle(
+            orientation="ZX", origin=port_origin, sizes=[2 * a, gap], name="Port1"
+        )
+
+    # Air region.
+    region = modeler.create_region(
+        pad_value=[pad] * 6,
+        pad_type="Absolute Offset",
+        name="Region",
+    )
+
+    # Boundaries.
+    hfss.assign_radiation_boundary_to_objects("Region", name="Rad1")
+    hfss.lumped_port(
+        assignment="Port1",
+        integration_line=[[D / 2, 0, 0], [D / 2, 0, gap]],
+        impedance=Z_PORT,
+        name="1",
+        renormalize=True,
+    )
+
+    # Setup.
+    setup = hfss.create_setup("Setup1")
+    setup.props["Frequency"] = f"{f_solve}GHz"
+    setup.props["MaximumPasses"] = 10
+    setup.props["MinimumPasses"] = 2
+    setup.props["MaxDeltaS"] = 0.02
+    setup.props["BasisOrder"] = 1
+    setup.update()
+    setup.create_frequency_sweep(
+        unit="GHz",
+        name="Sweep",
+        start_frequency=f_start,
+        stop_frequency=f_stop,
+        sweep_type="Interpolating",
+        save_fields=False,
+    )
+
+    hfss.save_project()
+
+    result = {
+        "status": "Helix antenna geometry created",
+        "frequency_ghz": frequency_ghz,
+        "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
+        "setup": "Setup1",
+        "sweep": "Sweep",
+        "objects": ["Ground", "Helix", "Feed_post", "Port1", "Region"],
+    }
+
+    if solve:
+        hfss.analyze()
+        # Extract S11
+        try:
+            ts = hfss.get_touchstone_data(setup="Setup1", sweep="Sweep")
+            # ts is a dict or data; try to get S11
+            s11_vals = None
+            freqs = None
+            if isinstance(ts, dict):
+                # find S(1,1) key
+                for k, v in ts.items():
+                    if "S(1,1)" in str(k) or "S11" in str(k):
+                        s11_vals = v
+                        break
+            result["simulation"] = {
+                "solved": True,
+                "s_parameters": ts,
+            }
+        except Exception as e:
+            result["simulation"] = {"solved": True, "extract_error": str(e)}
+
+    try:
+        hfss.release_desktop()
+    except Exception:
+        pass
+
+    return result
