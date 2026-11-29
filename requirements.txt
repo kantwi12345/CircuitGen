@@ -1,0 +1,6 @@
+fastapi>=0.128.0
+uvicorn>=0.39.0
+pydantic>=2.12.0
+pywin32>=306
+ansys-aedt-core>=0.17.0
+python-dotenv>=1.0.0
