@@ -517,6 +517,7 @@ DESIGN_NAMES = {
     "lpda": "LPDAAntenna",
     "helix": "Helix",
     "vivaldi": "Vivaldi",
+    "patch_array": "PatchArray",
 }
 
 PORT_DEFINITIONS = {
@@ -531,6 +532,7 @@ PORT_DEFINITIONS = {
     "lpda": {},
     "helix": {},
     "vivaldi": {},
+    "patch_array": {},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -602,6 +604,10 @@ def simulate_antenna(
         build = create_vivaldi_antenna(
             frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
         )
+    elif key == "patch_array":
+        build = create_patch_array_antenna(
+            frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
+        )
     else:
         build = create_yagi_uda_antenna_prototype(
             frequency_ghz=frequency_ghz, **build_kwargs
@@ -609,7 +615,7 @@ def simulate_antenna(
 
     # These are built/solved/extracted via PyAEDT (separate instance), so
     # skip the COM-based find/solve/extract flow.
-    if key in ("helix", "vivaldi"):
+    if key in ("helix", "vivaldi", "patch_array"):
         return {
             "antenna_type": key,
             "frequency_ghz": frequency_ghz,
@@ -2680,6 +2686,165 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
         "setup": "Setup1",
         "sweep": "Sweep",
         "objects": ["Substrate", "Top_Conductor", "Bottom_Conductor", "Port1", "Region"],
+    }
+
+    if solve:
+        hfss.analyze()
+        try:
+            ts = hfss.get_touchstone_data(setup="Setup1", sweep="Sweep")
+            result["simulation"] = {"solved": True, "touchstone": ts}
+        except Exception as e:
+            result["simulation"] = {"solved": True, "extract_error": str(e)}
+
+    try:
+        hfss.release_desktop()
+    except Exception:
+        pass
+
+    return result
+
+def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
+    from pyaedt import Hfss
+
+    f0 = 2.4
+    scale = f0 / frequency_ghz
+    W_sub0, L_sub0, h0 = 140.0, 80.0, 1.6
+    Wp0, Lp0 = 38.0, 29.4
+    d0 = 70.0
+    Wf0, Lf50_0 = 3.0, 10.0
+    Wq0, Lq0 = 1.6, 17.2
+    Wb0 = 0.7
+    S_STUB0 = 4.0
+    Z_PORT = 50
+    f_start0, f_stop0 = 2.0, 2.8
+
+    W_sub = W_sub0 * scale
+    L_sub = L_sub0 * scale
+    h = h0 * scale
+    Wp = Wp0 * scale
+    Lp = Lp0 * scale
+    d = d0 * scale
+    Wf = Wf0 * scale
+    Lf50 = Lf50_0 * scale
+    Wq = Wq0 * scale
+    Lq = Lq0 * scale
+    Wb = Wb0 * scale
+    S_STUB = S_STUB0 * scale
+    f_start = f_start0 * (frequency_ghz / f0)
+    f_stop = f_stop0 * (frequency_ghz / f0)
+    f_solve = frequency_ghz
+    pad = (299.792458 / f0) / 4 * scale
+
+    y_in = -L_sub / 2
+    y_q0 = y_in + Lf50
+    y_j = y_q0 + Lq
+    y_pb = y_j + S_STUB
+    xc = d / 2
+
+    hfss = Hfss(
+        project="PatchArrayAntenna",
+        design="PatchArray",
+        solution_type="Modal",
+        non_graphical=True,
+        new_desktop=True,
+    )
+    modeler = hfss.modeler
+    modeler.model_units = "mm"
+
+    hfss["h"] = f"{h}mm"
+    hfss["f0"] = f"{frequency_ghz}GHz"
+    hfss["S_stub"] = f"{S_STUB}mm"
+
+    substrate = modeler.create_box(
+        origin=[-W_sub / 2, -L_sub / 2, 0],
+        sizes=[W_sub, L_sub, h],
+        name="Substrate",
+        material="FR4_epoxy",
+    )
+
+    ground = modeler.create_rectangle(
+        orientation="XY",
+        origin=[-W_sub / 2, -L_sub / 2, 0],
+        sizes=[W_sub, L_sub],
+        name="Ground",
+    )
+
+    z = h
+    parts = []
+
+    def rect(name, x, y, wx, wy):
+        parts.append(
+            modeler.create_rectangle(
+                orientation="XY", origin=[x, y, z], sizes=[wx, wy], name=name
+            ).name
+        )
+
+    rect("Patch1", -xc - Wp / 2, y_pb, Wp, Lp)
+    rect("Patch2", xc - Wp / 2, y_pb, Wp, Lp)
+    rect("Feed50", -Wf / 2, y_in, Wf, Lf50)
+    rect("Transformer", -Wq / 2, y_q0, Wq, Lq)
+    rect("Branch", -xc, y_j - Wb / 2, d, Wb)
+    rect("Stub1", -xc - Wb / 2, y_j, Wb, S_STUB + 0.5 * scale)
+    rect("Stub2", xc - Wb / 2, y_j, Wb, S_STUB + 0.5 * scale)
+
+    top_name = modeler.unite(parts)
+    top = modeler[top_name]
+    top.name = "Top_Metal"
+
+    # Port sheet.
+    port_origin = [-Wf / 2, y_in, 0]
+    port = modeler.create_rectangle(
+        orientation="ZX", origin=port_origin, sizes=[h, Wf], name="Port1"
+    )
+    bb = port.bounding_box
+    if abs((bb[3] - bb[0]) - Wf) > 1e-6 or abs((bb[5] - bb[2]) - h) > 1e-6:
+        port.delete()
+        port = modeler.create_rectangle(
+            orientation="ZX", origin=port_origin, sizes=[Wf, h], name="Port1"
+        )
+
+    # Air region.
+    region = modeler.create_region(
+        pad_value=[pad] * 6,
+        pad_type="Absolute Offset",
+        name="Region",
+    )
+
+    hfss.assign_perfecte_to_sheets(["Ground", "Top_Metal"], name="PerfE1")
+    hfss.assign_radiation_boundary_to_objects("Region", name="Rad1")
+    hfss.lumped_port(
+        assignment="Port1",
+        integration_line=[[0, y_in, 0], [0, y_in, h]],
+        impedance=Z_PORT,
+        name="1",
+        renormalize=True,
+    )
+
+    setup = hfss.create_setup("Setup1")
+    setup.props["Frequency"] = f"{frequency_ghz}GHz"
+    setup.props["MaximumPasses"] = 10
+    setup.props["MinimumPasses"] = 2
+    setup.props["MaxDeltaS"] = 0.02
+    setup.props["BasisOrder"] = 1
+    setup.update()
+    setup.create_frequency_sweep(
+        unit="GHz",
+        name="Sweep",
+        start_frequency=f_start,
+        stop_frequency=f_stop,
+        sweep_type="Interpolating",
+        save_fields=False,
+    )
+
+    hfss.save_project()
+
+    result = {
+        "status": "Patch array geometry created",
+        "frequency_ghz": frequency_ghz,
+        "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
+        "setup": "Setup1",
+        "sweep": "Sweep",
+        "objects": ["Substrate", "Ground", "Top_Metal", "Port1", "Region"],
     }
 
     if solve:
