@@ -518,6 +518,8 @@ DESIGN_NAMES = {
     "helix": "Helix",
     "vivaldi": "Vivaldi",
     "patch_array": "PatchArray",
+    "lowpass": "Lowpass",
+    "highpass": "Highpass",
 }
 
 PORT_DEFINITIONS = {
@@ -533,6 +535,8 @@ PORT_DEFINITIONS = {
     "helix": {},
     "vivaldi": {},
     "patch_array": {},
+    "lowpass": {},
+    "highpass": {},
 }
 
 DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
@@ -611,6 +615,14 @@ def simulate_antenna(
         build = create_patch_array_antenna(
             frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
         )
+    elif key == "lowpass":
+        build = create_lowpass_filter(
+            frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
+        )
+    elif key == "highpass":
+        build = create_highpass_filter(
+            frequency_ghz=frequency_ghz, solve=solve, **build_kwargs
+        )
     else:
         build = create_yagi_uda_antenna_prototype(
             frequency_ghz=frequency_ghz, **build_kwargs
@@ -618,7 +630,7 @@ def simulate_antenna(
 
     # These are built/solved/extracted via PyAEDT (separate instance), so
     # skip the COM-based find/solve/extract flow.
-    if key in ("helix", "vivaldi", "patch_array"):
+    if key in ("helix", "vivaldi", "patch_array", "lowpass", "highpass"):
         return {
             "antenna_type": key,
             "frequency_ghz": frequency_ghz,
@@ -2851,4 +2863,221 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
     _PYAEDT_KEEPALIVE.append(hfss)
+    return result
+
+def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
+    from pyaedt import Hfss
+
+    f0 = 2.4
+    scale = f0 / frequency_ghz
+    h = 1.6 * scale
+    er = 4.4
+    lam0 = 299.792458 / frequency_ghz
+    lamg = lam0 / (er ** 0.5)
+    w_line = 3.0 * scale
+    gap = 1.0 * scale
+    sec_len = (lamg / 8.0) * scale
+    n_sec = 3
+    sub_l = n_sec * sec_len + 2 * gap + 2 * 10 * scale
+    sub_w = 40.0 * scale
+    pad = lam0 / 4.0
+    f_start = 0.5 * frequency_ghz
+    f_stop = 2.0 * frequency_ghz
+    f_solve = frequency_ghz
+    Z_PORT = 50
+
+    hfss = Hfss(
+        project="HighpassFilter",
+        design="Highpass",
+        solution_type="Modal",
+        non_graphical=True,
+        new_desktop=True,
+    )
+    modeler = hfss.modeler
+    modeler.model_units = "mm"
+
+    substrate = modeler.create_box(
+        origin=[-sub_w/2, -sub_l/2, 0],
+        sizes=[sub_w, sub_l, h],
+        name="Substrate",
+        material="FR4_epoxy",
+    )
+
+    ground = modeler.create_rectangle(
+        orientation="XY",
+        origin=[-sub_w/2, -sub_l/2, 0],
+        sizes=[sub_w, sub_l],
+        name="Ground",
+    )
+
+    # Top conductor: 3 line sections separated by gaps.
+    parts = []
+    y = -sub_l/2 + 10 * scale
+    for i in range(n_sec):
+        r = modeler.create_rectangle(
+            orientation="XY",
+            origin=[-w_line/2, y, h],
+            sizes=[w_line, sec_len],
+            name=f"Sec{i+1}",
+        )
+        parts.append(r.name)
+        y += sec_len + gap
+
+    # Keep sections separate (gaps between them are the coupling capacitors).
+    for pname in parts:
+        hfss.assign_perfecte_to_sheets([pname], name="PerfE_" + pname)
+
+    hfss.assign_perfecte_to_sheets(["Ground"], name="PerfE_Ground")
+
+    # Port sheets at both ends.
+    fw = w_line
+    y_start = -sub_l/2 + 10 * scale
+    y_end = y_start + (n_sec - 1) * (sec_len + gap) + sec_len
+    port1 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, y_start, 0], sizes=[h, fw], name="Port1")
+    bb = port1.bounding_box
+    if abs((bb[3]-bb[0]) - fw) > 1e-6 or abs((bb[5]-bb[2]) - h) > 1e-6:
+        port1.delete()
+        port1 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, y_start, 0], sizes=[fw, h], name="Port1")
+
+    port2 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, y_end - 0.1, 0], sizes=[h, fw], name="Port2")
+    bb2 = port2.bounding_box
+    if abs((bb2[3]-bb2[0]) - fw) > 1e-6 or abs((bb2[5]-bb2[2]) - h) > 1e-6:
+        port2.delete()
+        port2 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, y_end - 0.1, 0], sizes=[fw, h], name="Port2")
+
+    region = modeler.create_region(pad_value=[pad]*6, pad_type="Absolute Offset", name="Region")
+    hfss.assign_radiation_boundary_to_objects("Region", name="Rad1")
+
+    hfss.lumped_port(assignment="Port1", integration_line=[[0, y_start, 0], [0, y_start, h]], impedance=Z_PORT, name="1", renormalize=True)
+    hfss.lumped_port(assignment="Port2", integration_line=[[0, y_end - 0.1, 0], [0, y_end - 0.1, h]], impedance=Z_PORT, name="2", renormalize=True)
+
+    setup = hfss.create_setup("Setup1")
+    setup.props["Frequency"] = f"{frequency_ghz}GHz"
+    setup.props["MaximumPasses"] = 10
+    setup.props["MinimumPasses"] = 2
+    setup.props["MaxDeltaS"] = 0.02
+    setup.props["BasisOrder"] = 1
+    setup.update()
+    setup.create_frequency_sweep(unit="GHz", name="Sweep", start_frequency=f_start, stop_frequency=f_stop, sweep_type="Interpolating", save_fields=False)
+
+    hfss.save_project()
+
+    result = {
+        "status": "Highpass filter geometry created",
+        "frequency_ghz": frequency_ghz,
+        "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
+        "setup": "Setup1",
+        "sweep": "Sweep",
+        "objects": ["Substrate", "Ground"] + parts + ["Port1", "Port2", "Region"],
+    }
+    return result
+
+def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
+    from pyaedt import Hfss
+
+    f0 = 2.4
+    scale = f0 / frequency_ghz
+    h = 1.6 * scale
+    er = 4.4
+    lam0 = 299.792458 / frequency_ghz
+    lamg = lam0 / (er ** 0.5)
+    w_high = 1.0 * scale
+    w_low = 5.0 * scale
+    sec_len = (lamg / 8.0) * scale
+    n_sec = 5
+    widths = [w_low, w_high, w_low, w_high, w_low]
+    sub_l = n_sec * sec_len + 2.0
+    sub_w = 40.0 * scale
+    pad = lam0 / 4.0
+    f_start = 0.5 * frequency_ghz
+    f_stop = 2.0 * frequency_ghz
+    f_solve = frequency_ghz
+    Z_PORT = 50
+
+    hfss = Hfss(
+        project="LowpassFilter",
+        design="Lowpass",
+        solution_type="Modal",
+        non_graphical=True,
+        new_desktop=True,
+    )
+    modeler = hfss.modeler
+    modeler.model_units = "mm"
+
+    substrate = modeler.create_box(
+        origin=[-sub_w/2, -sub_l/2, 0],
+        sizes=[sub_w, sub_l, h],
+        name="Substrate",
+        material="FR4_epoxy",
+    )
+
+    ground = modeler.create_rectangle(
+        orientation="XY",
+        origin=[-sub_w/2, -sub_l/2, 0],
+        sizes=[sub_w, sub_l],
+        name="Ground",
+    )
+
+    # Stepped impedance sections along Y, starting at board edge.
+    parts = []
+    y = -sub_l/2
+    for i in range(n_sec):
+        w = widths[i]
+        r = modeler.create_rectangle(
+            orientation="XY",
+            origin=[-w/2, y, h],
+            sizes=[w, sec_len],
+            name=f"Sec{i+1}",
+        )
+        parts.append(r.name)
+        y += sec_len
+
+    top_name = modeler.unite(parts)
+    top = modeler[top_name]
+    top.name = "Top_Metal"
+
+    hfss.assign_perfecte_to_sheets(["Ground", "Top_Metal"], name="PerfE1")
+
+    # Port sheets at both ends (vertical, microstrip port).
+    fw = 3.0 * scale
+    # Port 1 at y = -sub_l/2
+    port1 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, -sub_l/2, 0], sizes=[h, fw], name="Port1")
+    bb = port1.bounding_box
+    if abs((bb[3]-bb[0]) - fw) > 1e-6 or abs((bb[5]-bb[2]) - h) > 1e-6:
+        port1.delete()
+        port1 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, -sub_l/2, 0], sizes=[fw, h], name="Port1")
+
+    # Port 2 at y = sub_l/2 - sec_len (end of last section, approx)
+    y_end = -sub_l/2 + n_sec * sec_len
+    port2 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, y_end - 0.1, 0], sizes=[h, fw], name="Port2")
+    bb2 = port2.bounding_box
+    if abs((bb2[3]-bb2[0]) - fw) > 1e-6 or abs((bb2[5]-bb2[2]) - h) > 1e-6:
+        port2.delete()
+        port2 = modeler.create_rectangle(orientation="ZX", origin=[-fw/2, y_end - 0.1, 0], sizes=[fw, h], name="Port2")
+
+    region = modeler.create_region(pad_value=[pad]*6, pad_type="Absolute Offset", name="Region")
+    hfss.assign_radiation_boundary_to_objects("Region", name="Rad1")
+
+    hfss.lumped_port(assignment="Port1", integration_line=[[0, -sub_l/2, 0], [0, -sub_l/2, h]], impedance=Z_PORT, name="1", renormalize=True)
+    hfss.lumped_port(assignment="Port2", integration_line=[[0, y_end - 0.1, 0], [0, y_end - 0.1, h]], impedance=Z_PORT, name="2", renormalize=True)
+
+    setup = hfss.create_setup("Setup1")
+    setup.props["Frequency"] = f"{frequency_ghz}GHz"
+    setup.props["MaximumPasses"] = 10
+    setup.props["MinimumPasses"] = 2
+    setup.props["MaxDeltaS"] = 0.02
+    setup.props["BasisOrder"] = 1
+    setup.update()
+    setup.create_frequency_sweep(unit="GHz", name="Sweep", start_frequency=f_start, stop_frequency=f_stop, sweep_type="Interpolating", save_fields=False)
+
+    hfss.save_project()
+
+    result = {
+        "status": "Lowpass filter geometry created",
+        "frequency_ghz": frequency_ghz,
+        "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
+        "setup": "Setup1",
+        "sweep": "Sweep",
+        "objects": ["Substrate", "Ground", "Top_Metal", "Port1", "Port2", "Region"],
+    }
     return result

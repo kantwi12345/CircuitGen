@@ -27,6 +27,8 @@ from tools.hfss_com import (
     create_helix_antenna,
     create_vivaldi_antenna,
     create_patch_array_antenna,
+    create_lowpass_filter,
+    create_highpass_filter,
     simulate_antenna,
 )
 app = FastAPI()
@@ -303,6 +305,30 @@ def build_antenna(req: AntennaRequest):
     if antenna_type in ("patch_array", "patcharray"):
         try:
             return create_patch_array_antenna(
+                frequency_ghz=req.frequency_ghz
+            )
+        except Exception as exc:      # noqa: BLE001 - HFSS COM errors
+            return {
+                "error": str(exc),
+                "antenna_type": antenna_type,
+                "frequency_ghz": req.frequency_ghz,
+            }
+
+    if antenna_type in ("lowpass", "low_pass"):
+        try:
+            return create_lowpass_filter(
+                frequency_ghz=req.frequency_ghz
+            )
+        except Exception as exc:      # noqa: BLE001 - HFSS COM errors
+            return {
+                "error": str(exc),
+                "antenna_type": antenna_type,
+                "frequency_ghz": req.frequency_ghz,
+            }
+
+    if antenna_type in ("highpass", "high_pass"):
+        try:
+            return create_highpass_filter(
                 frequency_ghz=req.frequency_ghz
             )
         except Exception as exc:      # noqa: BLE001 - HFSS COM errors
