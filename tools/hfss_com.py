@@ -545,6 +545,82 @@ DEFAULT_RESULTS_ROOT = r"C:\CircuitGen\results"
 _PYAEDT_KEEPALIVE = []
 
 
+def _patch_pyaedt_error_reporting():
+    """Stop PyAEDT's error reporter from hiding the real failure.
+
+    PyAEDT's ``_exception`` helper reads the last AEDT message and slices it
+    at ``"[error]"`` with ``str.index``. When the last message merely contains
+    the word "error" (a warning, say) but not that exact tag, the reporter
+    itself raises ``ValueError: substring not found`` and that secondary
+    failure replaces the original error the caller sees.
+
+    The reporter is logging only, so wrap it and ignore its own failures.
+    """
+
+    try:
+        from ansys.aedt.core.generic import general_methods as _gm
+    except Exception:      # noqa: BLE001 - PyAEDT not importable yet
+        return
+
+    if getattr(_gm, "_circuitgen_patched", False):
+        return
+
+    _original = _gm._exception
+
+    def _safe_exception(ex_info, func, args, kwargs, message="Type Error"):
+        try:
+            return _original(ex_info, func, args, kwargs, message)
+        except Exception:  # noqa: BLE001 - never mask the original error
+            return None
+
+    _gm._exception = _safe_exception
+    _gm._circuitgen_patched = True
+
+
+def _reset_pyaedt_design(hfss):
+    """Clear a reused HFSS design so a rebuild starts from scratch.
+
+    PyAEDT reuses an already-running desktop, so a second build would
+    otherwise collide with whatever the previous one left behind
+    (``Region object already exists``, ``duplicate boundary name: 'Rad1'``).
+    """
+
+    try:
+        hfss.modeler.delete()
+    except Exception:      # noqa: BLE001 - design already empty
+        pass
+
+    try:
+        setup_names = list(hfss.setup_names)
+    except Exception:          # noqa: BLE001 - no setups yet
+        setup_names = []
+
+    for setup_name in setup_names:
+        try:
+            hfss.delete_setup(setup_name)
+        except Exception:      # noqa: BLE001 - never block the rebuild
+            pass
+
+    # PyAEDT reads ``setup.sweeps`` from the parsed .aedt file on disk, not
+    # from the live design. Until the project is re-saved, that file still
+    # lists the deleted setup and its sweep, so the next
+    # ``create_frequency_sweep(name="Sweep")`` sees a phantom "Sweep", warns
+    # and renames the real one (``Sweep_9E1UB4``). Save and drop the cached
+    # parse so the rebuild starts from a clean file.
+    try:
+        hfss.save_project()
+    except Exception as exc:       # noqa: BLE001 - never block the rebuild
+        print(f"[reset] save_project raised {type(exc).__name__}: {exc}")
+
+    try:
+        from ansys.aedt.core.generic.settings import inner_project_settings
+        inner_project_settings.properties.pop(
+            os.path.normpath(hfss.project_file), None
+        )
+    except Exception as exc:       # noqa: BLE001 - cache is an optimization
+        print(f"[reset] cache clear raised {type(exc).__name__}: {exc}")
+
+
 def simulate_antenna(
     antenna_type="monopole",
     frequency_ghz=2.4,
@@ -2398,6 +2474,8 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
 
 def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
     from pyaedt import Hfss
+
+    _patch_pyaedt_error_reporting()
     import os
 
     f0 = 2.4
@@ -2425,6 +2503,7 @@ def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
         non_graphical=False,
         new_desktop=True,
     )
+    _reset_pyaedt_design(hfss)
     modeler = hfss.modeler
     modeler.model_units = "mm"
 
@@ -2563,6 +2642,8 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
     import math
     from pyaedt import Hfss
 
+    _patch_pyaedt_error_reporting()
+
     f0 = 6.5
     scale = f0 / frequency_ghz
     W_sub0, L_sub0, h0 = 50.0, 65.0, 1.6
@@ -2616,6 +2697,7 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
         non_graphical=False,
         new_desktop=True,
     )
+    _reset_pyaedt_design(hfss)
     modeler = hfss.modeler
     modeler.model_units = "mm"
 
@@ -2713,6 +2795,8 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
 def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
     from pyaedt import Hfss
 
+    _patch_pyaedt_error_reporting()
+
     f0 = 2.4
     scale = f0 / frequency_ghz
     W_sub0, L_sub0, h0 = 140.0, 80.0, 1.6
@@ -2755,6 +2839,7 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
         non_graphical=False,
         new_desktop=True,
     )
+    _reset_pyaedt_design(hfss)
     modeler = hfss.modeler
     modeler.model_units = "mm"
 
@@ -2868,6 +2953,8 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
 def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
     from pyaedt import Hfss
 
+    _patch_pyaedt_error_reporting()
+
     f0 = 2.4
     scale = f0 / frequency_ghz
     h = 1.6 * scale
@@ -2893,6 +2980,7 @@ def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         non_graphical=False,
         new_desktop=True,
     )
+    _reset_pyaedt_design(hfss)
     modeler = hfss.modeler
     modeler.model_units = "mm"
 
@@ -2976,6 +3064,8 @@ def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
 def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
     from pyaedt import Hfss
 
+    _patch_pyaedt_error_reporting()
+
     f0 = 2.4
     scale = f0 / frequency_ghz
     h = 1.6 * scale
@@ -3002,6 +3092,7 @@ def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         non_graphical=False,
         new_desktop=True,
     )
+    _reset_pyaedt_design(hfss)
     modeler = hfss.modeler
     modeler.model_units = "mm"
 

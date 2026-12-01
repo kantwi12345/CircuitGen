@@ -1,5 +1,6 @@
 # scratch / debug artefacts
 tmp_*
+batch.log
 tmp/
 *.tmp
 debug_*
