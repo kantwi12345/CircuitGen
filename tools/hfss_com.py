@@ -2890,7 +2890,7 @@ def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         project="HighpassFilter",
         design="Highpass",
         solution_type="Modal",
-        non_graphical=True,
+        non_graphical=False,
         new_desktop=True,
     )
     modeler = hfss.modeler
@@ -2970,6 +2970,7 @@ def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         "sweep": "Sweep",
         "objects": ["Substrate", "Ground"] + parts + ["Port1", "Port2", "Region"],
     }
+    _PYAEDT_KEEPALIVE.append(hfss)
     return result
 
 def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
@@ -2998,7 +2999,7 @@ def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         project="LowpassFilter",
         design="Lowpass",
         solution_type="Modal",
-        non_graphical=True,
+        non_graphical=False,
         new_desktop=True,
     )
     modeler = hfss.modeler
@@ -3080,4 +3081,5 @@ def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         "sweep": "Sweep",
         "objects": ["Substrate", "Ground", "Top_Metal", "Port1", "Port2", "Region"],
     }
+    _PYAEDT_KEEPALIVE.append(hfss)
     return result
