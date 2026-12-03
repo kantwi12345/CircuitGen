@@ -1223,15 +1223,30 @@ def create_dipole_antenna(frequency_ghz=2.4):
         pythoncom.CoUninitialize()
 
 
-def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
+def create_slot_antenna(frequency_ghz=2.4, use_variables=True,
+                        slot_length_mm=None, slot_width_mm=None,
+                        feed_width_mm=None, feed_length_mm=None,
+                        sweep_start_ghz=None, sweep_stop_ghz=None):
     pythoncom.CoInitialize()
     try:
         # Reference dimensions (2.4 GHz).
-        Wsub0, Lsub0, h0 = 60.0, 60.0, 1.6
-        Ls0, Ws0 = 42.0, 2.5
-        Wf0, Lf0 = 3.0, 36.5
+        # Tuned: dip -26.6 dB at 2.4 GHz (ls=38, lf=48 native, scaled by
+        # 3.85/2.4 = 1.604 to move the mode from 3.85 GHz down to 2.4 GHz).
+        Wsub0, Lsub0, h0 = 96.2, 96.2, 2.57
+        Ls0, Ws0 = 60.9, 4.0
+        Wf0, Lf0 = 4.8, 76.9
         f0 = 2.4
         f_start0, f_stop0 = 1.5, 3.5
+
+        # Tuning overrides (applied to the reference values before scaling).
+        if slot_length_mm is not None:
+            Ls0 = float(slot_length_mm)
+        if slot_width_mm is not None:
+            Ws0 = float(slot_width_mm)
+        if feed_width_mm is not None:
+            Wf0 = float(feed_width_mm)
+        if feed_length_mm is not None:
+            Lf0 = float(feed_length_mm)
 
         scale = f0 / frequency_ghz
         Wsub = Wsub0 * scale
@@ -1245,6 +1260,10 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
         pad = lam0 / 4.0
         sweep_start = f_start0 * (frequency_ghz / f0)
         sweep_stop = f_stop0 * (frequency_ghz / f0)
+        if sweep_start_ghz is not None:
+            sweep_start = float(sweep_start_ghz)
+        if sweep_stop_ghz is not None:
+            sweep_stop = float(sweep_stop_ghz)
 
         app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
         desktop = app.GetAppDesktop()
