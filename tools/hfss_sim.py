@@ -461,10 +461,18 @@ def create_frequency_sweep(
     sweep_name="Sweep1",
     start_ghz=2.0,
     stop_ghz=3.0,
+    step_ghz=0.05,
     count=101,
-    range_type="LinearCount",
+    range_type="LinearStep",
+    sweep_type="Fast",
 ):
-    """Create an interpolating frequency sweep inside a setup."""
+    """Create a frequency sweep inside a setup.
+
+    Defaults follow the UI spec: sweep type ``Fast`` with a linear
+    distribution stepping ``0.05 GHz`` between ``start_ghz`` and
+    ``stop_ghz``.  ``count``/``range_type="LinearCount"`` still work for
+    callers that want a fixed number of points instead.
+    """
 
     module = design.GetModule("AnalysisSetup")
 
@@ -474,20 +482,31 @@ def create_frequency_sweep(
         "RangeType:=", range_type,
         "RangeStart:=", _ghz(start_ghz),
         "RangeEnd:=", _ghz(stop_ghz),
-        "RangeCount:=", int(count),
-        "Type:=", "Interpolating",
+    ]
+
+    if range_type == "LinearCount":
+        properties += ["RangeCount:=", int(count)]
+    else:
+        properties += ["RangeStep:=", _ghz(step_ghz)]
+
+    properties += [
+        "Type:=", sweep_type,
         "SaveFields:=", False,
         "SaveRadFields:=", False,
-        "ExtrapToDC:=", False,
-        "InterpUseS:=", True,
-        "InterpUsePortImped:=", False,
-        "InterpUsePropConst:=", True,
-        "UseDerivativeConvergence:=", False,
-        "InterpDerivTolerance:=", 0.2,
-        "UseFullBasis:=", True,
-        "EnforcePassivity:=", True,
-        "PassivityErrorTolerance:=", 0.0001,
     ]
+
+    if sweep_type == "Interpolating":
+        properties += [
+            "ExtrapToDC:=", False,
+            "InterpUseS:=", True,
+            "InterpUsePortImped:=", False,
+            "InterpUsePropConst:=", True,
+            "UseDerivativeConvergence:=", False,
+            "InterpDerivTolerance:=", 0.2,
+            "UseFullBasis:=", True,
+            "EnforcePassivity:=", True,
+            "PassivityErrorTolerance:=", 0.0001,
+        ]
 
     errors = []
 
@@ -500,7 +519,11 @@ def create_frequency_sweep(
             sweeps = list(module.GetSweeps(setup_name) or [])
             if not sweeps or sweep_name in sweeps:
                 return {"setup": setup_name, "sweep": sweep_name,
-                        "sweeps": sweeps}
+                        "sweeps": sweeps,
+                        "range_type": range_type,
+                        "sweep_type": sweep_type,
+                        "step_ghz": None if range_type == "LinearCount" else step_ghz,
+                        "count": count if range_type == "LinearCount" else None}
         except Exception as exc:      # noqa: BLE001 - try the other call shape
             errors.append(exc)
 
@@ -902,26 +925,31 @@ def resonant_frequency(results, label="S11"):
         return best[0]
 
     f0, v0 = points[index - 1]
-    f1, v1 = points[index + 1]
+    f1, v1 = points[index]
+    f2, v2 = points[index + 1]
 
-    if v1 == v0:
+    # Parabola through the three points: v = a f^2 + b f + c, built from
+    # the divided differences (the previous closed form had the wrong
+    # coefficients and could return a negative frequency).
+    if f1 == f0 or f2 == f1 or f2 == f0:
         return best[0]
 
-    # parabola through the three points
-    denominator = (f0 - f1) * (f0 - best[0]) * (f1 - best[0])
-    if denominator == 0:
-        return best[0]
-
-    a = (f1 * (v0 - v1) + f0 * (v1 - v0) + best[0] * (v0 - v1)) / denominator
-    b = (
-        (f1 ** 2 * (v0 - v1) + f0 ** 2 * (v1 - v0) + best[0] ** 2 * (v0 - v1))
-        / denominator
-    )
+    slope01 = (v1 - v0) / (f1 - f0)
+    slope12 = (v2 - v1) / (f2 - f1)
+    a = (slope12 - slope01) / (f2 - f0)
 
     if a == 0:
         return best[0]
 
-    return -b / (2 * a)
+    b = slope01 - a * (f0 + f1)
+    vertex = -b / (2 * a)
+
+    # Only trust the vertex when it falls inside the three sample points.
+    low, high = min(f0, f2), max(f0, f2)
+    if not (low <= vertex <= high):
+        return best[0]
+
+    return vertex
 
 
 def default_sweep(frequency_ghz, span_ghz=0.5, count=101):

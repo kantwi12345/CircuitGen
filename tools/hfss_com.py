@@ -1388,6 +1388,7 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True):
         )
 
         # Lumped port named "1" on Port1 sheet, integration line along Z.
+        face, positions = hfss_sim.sheet_geometry(editor, "Port1")
         boundary_module.AssignLumpedPort(
             [
                 "NAME:1",
@@ -2529,12 +2530,13 @@ def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
     setup.props["MaxDeltaS"] = 0.02
     setup.props["BasisOrder"] = 1
     setup.update()
-    setup.create_frequency_sweep(
+    setup.create_linear_step_sweep(
         unit="GHz",
         name="Sweep",
         start_frequency=f_start,
         stop_frequency=f_stop,
-        sweep_type="Interpolating",
+        step_size=0.05,
+        sweep_type="Fast",
         save_fields=False,
     )
 
@@ -2696,12 +2698,13 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
     setup.props["MaxDeltaS"] = 0.02
     setup.props["BasisOrder"] = 1
     setup.update()
-    setup.create_frequency_sweep(
+    setup.create_linear_step_sweep(
         unit="GHz",
         name="Sweep",
         start_frequency=f_low,
         stop_frequency=f_high,
-        sweep_type="Interpolating",
+        step_size=0.05,
+        sweep_type="Fast",
         save_fields=False,
     )
 
@@ -2854,12 +2857,13 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
     setup.props["MaxDeltaS"] = 0.02
     setup.props["BasisOrder"] = 1
     setup.update()
-    setup.create_frequency_sweep(
+    setup.create_linear_step_sweep(
         unit="GHz",
         name="Sweep",
         start_frequency=f_start,
         stop_frequency=f_stop,
-        sweep_type="Interpolating",
+        step_size=0.05,
+        sweep_type="Fast",
         save_fields=False,
     )
 
@@ -2981,7 +2985,7 @@ def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
     setup.props["MaxDeltaS"] = 0.02
     setup.props["BasisOrder"] = 1
     setup.update()
-    setup.create_frequency_sweep(unit="GHz", name="Sweep", start_frequency=f_start, stop_frequency=f_stop, sweep_type="Interpolating", save_fields=False)
+    setup.create_linear_step_sweep(unit="GHz", name="Sweep", start_frequency=f_start, stop_frequency=f_stop, step_size=0.05, sweep_type="Fast", save_fields=False)
 
     hfss.save_project()
 
@@ -3095,7 +3099,7 @@ def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
     setup.props["MaxDeltaS"] = 0.02
     setup.props["BasisOrder"] = 1
     setup.update()
-    setup.create_frequency_sweep(unit="GHz", name="Sweep", start_frequency=f_start, stop_frequency=f_stop, sweep_type="Interpolating", save_fields=False)
+    setup.create_linear_step_sweep(unit="GHz", name="Sweep", start_frequency=f_start, stop_frequency=f_stop, step_size=0.05, sweep_type="Fast", save_fields=False)
 
     hfss.save_project()
 
