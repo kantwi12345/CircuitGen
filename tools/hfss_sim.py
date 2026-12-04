@@ -786,8 +786,46 @@ def extract_s_parameters(
     return results
 
 
+def ensure_infinite_sphere(design, name="Infinite Sphere1", step_deg=10.0):
+    """Create the default far-field sphere if the design does not have one.
+
+    ``Solutions.GetAntennaParameters`` needs a far-field setup, and the COM
+    builders never add one - that is why antenna-parameter extraction failed
+    on freshly built designs.  Returns ``True`` when a new sphere was
+    inserted, ``False`` when insertion was skipped or rejected (typically
+    because a sphere with that name already exists).
+    """
+
+    module = design.GetModule("RadField")
+
+    try:
+        module.InsertInfiniteSphereSetup(
+            [
+                f"NAME:{name}",
+                "UseCustomRadiationSurface:=", False,
+                "CustomRadiationSurface:=", "",
+                "CSDefinition:=", "Theta-Phi",
+                "Polarization:=", "Linear",
+                "SlantAngle:=", "45deg",
+                "ThetaStart:=", "0deg",
+                "ThetaStop:=", "180deg",
+                "ThetaStep:=", f"{step_deg}deg",
+                "PhiStart:=", "0deg",
+                "PhiStop:=", "180deg",
+                "PhiStep:=", f"{step_deg}deg",
+                "UseLocalCS:=", False,
+                "CoordSystem:=", "",
+            ]
+        )
+        return True
+    except Exception:      # noqa: BLE001 - already exists / version quirk
+        return False
+
+
 def extract_antenna_parameters(design, setup_name="Setup1"):
     """Read the antenna parameter summary (gain, directivity, efficiency)."""
+
+    ensure_infinite_sphere(design)
 
     module = design.GetModule("Solutions")
 

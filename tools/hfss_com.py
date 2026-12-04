@@ -1602,8 +1602,20 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
         pythoncom.CoUninitialize()
 
 
-def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
-
+def create_yagi_uda_antenna_prototype(
+    frequency_ghz=2.5,
+    use_variables=True,
+    reflector_length_mm=None,
+    driven_length_mm=None,
+    director1_length_mm=None,
+    director2_length_mm=None,
+    director3_length_mm=None,
+    reflector_x_mm=None,
+    director1_x_mm=None,
+    director2_x_mm=None,
+    director3_x_mm=None,
+    boom_length_mm=None,
+):
     pythoncom.CoInitialize()
 
     try:
@@ -1643,21 +1655,25 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # scale = 2.5 / frequency_ghz.
         scale = 2.5 / frequency_ghz
 
+        # Tuning overrides (all in mm at the 2.5 GHz reference): a tuned
+        # antenna is produced by passing e.g. reflector_length_mm=59.4,
+        # driven_length_mm=56.0, director*_length_mm=..., director*_x_mm=...
+        # None -> fall back to the tuned prototype defaults below.
         element_radius = 1.0 * scale
 
-        reflector_length = 63.6 * scale
-        driven_length = 57.6 * scale
+        reflector_length = reflector_length_mm * scale if reflector_length_mm is not None else 59.4 * scale
+        driven_length = driven_length_mm * scale if driven_length_mm is not None else 56.0 * scale
 
-        director1_length = 54.0 * scale
-        director2_length = 52.8 * scale
-        director3_length = 51.6 * scale
+        director1_length = director1_length_mm * scale if director1_length_mm is not None else 48.6 * scale
+        director2_length = director2_length_mm * scale if director2_length_mm is not None else 46.8 * scale
+        director3_length = director3_length_mm * scale if director3_length_mm is not None else 45.0 * scale
 
-        reflector_x = 0.0
+        reflector_x = reflector_x_mm * scale if reflector_x_mm is not None else 0.0
         driven_x = 24.0 * scale
 
-        director1_x = 42.0 * scale
-        director2_x = 60.0 * scale
-        director3_x = 78.0 * scale
+        director1_x = director1_x_mm * scale if director1_x_mm is not None else 45.0 * scale
+        director2_x = director2_x_mm * scale if director2_x_mm is not None else 72.0 * scale
+        director3_x = director3_x_mm * scale if director3_x_mm is not None else 99.0 * scale
 
         gap_radius = 1.05 * scale
         gap_length = 1.0 * scale
@@ -1670,7 +1686,7 @@ def create_yagi_uda_antenna_prototype(frequency_ghz=2.5):
         # gap_length/2 (0.5) or the boom rim would be tangent to the
         # driven element's gap faces (z=+-0.5).
         boom_radius = 0.6 * scale
-        boom_length = 100.0 * scale
+        boom_length = boom_length_mm * scale if boom_length_mm is not None else 126.0 * scale
 
         # The boom is SPLIT around the driven element: the rear segment
         # ends at driven_x-1.5 (22.5 mm) and the front segment starts at
@@ -2204,7 +2220,13 @@ def create_horn_antenna(frequency_ghz=10.0, use_variables=True):
     finally:
         pythoncom.CoUninitialize()
 
-def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
+def create_lpda_antenna(
+    frequency_ghz=2.0,
+    use_variables=True,
+    element_scale=1.43,
+    sweep_start_ghz=None,
+    sweep_stop_ghz=None,
+):
     pythoncom.CoInitialize()
     try:
         tau, sigma = 0.88, 0.16
@@ -2214,10 +2236,16 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
         boom_r = 1.0
         port_len = 2.0
         Z_PORT = 100
-        f_low0, f_high0 = 1.0, 3.0
-        f_solve0 = 2.0
+        f_geom0 = 1.0                    # geometry scale reference (GHz)
+        f_band0, f_band1 = 1.5, 3.5     # sweep band at ref 2.4 GHz
+        band_ref_ghz = 2.4
 
-        scale = f_low0 / frequency_ghz
+        # Tuning provenance: the reference geometry (scale 1/2.4) has its
+        # deepest dip at 3.65 GHz; iterated element_scale (multiplies every
+        # length - pec/vacuum model is scale-invariant) landed the dip at
+        # 2.40 GHz: 1.5208 -> 2.20, 1.3941 -> 2.50, 1.45218 -> 2.32,
+        # 1.43 -> 2.40 with S11 = -33.4 dB at 2.4 GHz.
+        scale = element_scale * f_geom0 / frequency_ghz
         tau_s = tau
         sigma_s = sigma
         h1s = h1 * scale
@@ -2238,15 +2266,29 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
         y_last = elements[-1][2]
         y_end = y_last + 2 * boom_r_s + port_len_s
 
-        lam_low = 299.792458 / (f_low0 * (frequency_ghz / f_low0))  # = 299.792458/frequency_ghz? 
-        # Actually reference wavelength at f_low0=1GHz scaled: lam = 299.792458 / (f_low0 * scale_inv)... 
-        # Simpler: pad based on lowest operating frequency = frequency_ghz * (f_low0/f_solve0)? 
-        # Use pad = lam0/4 where lam0 is at the lowest band edge = frequency_ghz*(f_low0/f_solve0)*... 
-        # Keep it simple: pad = (299.792458 / frequency_ghz) / 4 * (f_solve0 / f_low0)
-        pad = (299.792458 / frequency_ghz) * (f_solve0 / f_low0) / 4.0
-        f_solve = f_solve0 * (frequency_ghz / f_low0)
-        f_low = f_low0 * (frequency_ghz / f_low0)
-        f_high = f_high0 * (frequency_ghz / f_low0)
+        # Region padding = lambda/2 at the design frequency, scaled with
+        # the geometry so the air box stays electrically identical for any
+        # element_scale.
+        pad = (299.792458 / frequency_ghz) / 2.0 * element_scale
+        # Default sweep band [1.5, 3.5] GHz referenced to 2.4 GHz: centred
+        # on the tuned dip with both skirts visible (mirrors the slot's
+        # default band).
+        f_low = f_band0 * (frequency_ghz / band_ref_ghz)
+        f_high = f_band1 * (frequency_ghz / band_ref_ghz)
+        # Optional sweep-range overrides (used for wide-band diagnostics
+        # that look for the real mode outside the default range).
+        if sweep_start_ghz is not None:
+            f_low = float(sweep_start_ghz)
+        if sweep_stop_ghz is not None:
+            f_high = float(sweep_stop_ghz)
+        if f_high <= f_low:
+            raise ValueError(
+                f"sweep range invalid: stop ({f_high}) must exceed start ({f_low})"
+            )
+        # Adaptive solve frequency = center of the sweep band, so the mesh
+        # is densest where S11 is evaluated (the resonance).  This is what
+        # removed the run-to-run jitter of the tuning iterations.
+        f_solve = 0.5 * (f_low + f_high)
 
         app = win32com.client.Dispatch("Ansoft.ElectronicsDesktop")
         desktop = app.GetAppDesktop()
@@ -2406,10 +2448,12 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
             max_delta_s=0.02, max_passes=10,
         )
 
+        # Sweep MUST be named "Sweep1": simulate_antenna extracts
+        # "Setup1 : Sweep1" for the lpda key (only loop uses "Sweep").
         sweep_info = hfss_sim.create_frequency_sweep(
             design,
             "Setup1",
-            "Sweep",
+            "Sweep1",
             start_ghz=f_low,
             stop_ghz=f_high,
             count=101,
@@ -2419,6 +2463,8 @@ def create_lpda_antenna(frequency_ghz=2.0, use_variables=True):
             "status": "LPDA geometry created",
             "frequency_ghz": frequency_ghz,
             "elements": N_ELEMENTS,
+            "element_scale": element_scale,
+            "sweep_range_ghz": [f_low, f_high],
             "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
             "setup": "Setup1",
             "sweep": "Sweep1",
