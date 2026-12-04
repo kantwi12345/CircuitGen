@@ -621,6 +621,130 @@ def _reset_pyaedt_design(hfss):
         print(f"[reset] cache clear raised {type(exc).__name__}: {exc}")
 
 
+def optimize_antenna(
+    antenna_type: str,
+    frequency_ghz: float,
+    results_dir: str = None,
+    target_s11_db: float = -18.0,
+    max_iterations: int = 3,
+    **build_kwargs,
+) -> dict:
+    """Iteratively tune a modelled antenna and return the best S11 result.
+
+    Supported auto-tune strategies:
+
+    * ``lpda`` - scale-invariant geometry, tune ``element_scale`` so the
+      resonance lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+    * ``yagi`` - tune the driven element length (``driven_length_mm``) so the
+      resonance lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+
+    Each iteration rebuilds the design, solves the sweep and reads S11 back,
+    then proposes the next geometry scale from the measured resonance.
+    """
+
+    key = str(antenna_type).lower()
+    f_target_hz = float(frequency_ghz) * 1e9
+
+    strategy = "element_scale" if key == "lpda" else "driven_length"
+
+    if key not in ("lpda", "yagi"):
+        return {
+            "antenna_type": key,
+            "frequency_ghz": frequency_ghz,
+            "build": None,
+            "simulation": {"solved": False, "status": "optimization skipped"},
+            "optimization": {
+                "status": "skipped",
+                "strategy": None,
+                "reason": f"no auto-tune strategy for antenna type '{key}'",
+            },
+        }
+
+    overrides = dict(build_kwargs)
+    best_overrides = dict(build_kwargs)
+    iterations = []
+    converged = False
+    best = None
+
+    for i in range(max(1, int(max_iterations))):
+        result = simulate_antenna(
+            antenna_type=key,
+            frequency_ghz=frequency_ghz,
+            results_dir=results_dir,
+            solve=True,
+            optimize=False,
+            target_s11_db=target_s11_db,
+            **overrides,
+        )
+        sim = result.get("simulation") or {}
+        s_data = sim.get("s_parameters") or {}
+        s11 = (sim.get("summary") or {}).get("S11") or {}
+        s11_db = s11.get("value_db")
+        resonance_hz = sim.get("resonance_hz")
+        dip_hz = hfss_sim.resonant_frequency(s_data, "S11") if s_data else None
+
+        entry = {
+            "iteration": i,
+            "s11_db": s11_db,
+            "resonance_hz": resonance_hz,
+            "dip_hz": dip_hz,
+        }
+        iterations.append(entry)
+
+        if best is None or (s11_db is not None and (best.get("s11_db") is None or s11_db < best["s11_db"])):
+            best = dict(entry)
+            best["build"] = result.get("build")
+            best["simulation"] = sim
+            best_overrides = dict(overrides)
+
+        converged = bool(
+            s11_db is not None
+            and s11_db <= target_s11_db
+            and resonance_hz is not None
+            and abs(resonance_hz - f_target_hz) <= max(0.02 * f_target_hz, 1e6)
+        )
+
+        if converged or i == max(1, int(max_iterations)) - 1:
+            break
+
+        # Propose the next geometry scale from the best configuration seen
+        # so far: the tuned designs are wavelength-scaled, so the resonance
+        # tracks inversely with the knob.
+        if key == "lpda":
+            scale = float(best_overrides.get("element_scale") or 1.43)
+            if dip_hz and dip_hz > 0:
+                proposed = scale * dip_hz / f_target_hz
+                if proposed == scale:
+                    break
+                best_overrides["element_scale"] = proposed
+                overrides = dict(best_overrides)
+        elif key == "yagi":
+            driven = float(best_overrides.get("driven_length_mm") or 56.0)
+            if resonance_hz and resonance_hz > 0:
+                proposed = driven * resonance_hz / f_target_hz
+                if proposed == driven:
+                    break
+                best_overrides["driven_length_mm"] = proposed
+                overrides = dict(best_overrides)
+
+    best_result = {
+        "antenna_type": key,
+        "frequency_ghz": frequency_ghz,
+        "build": best.get("build") if best else None,
+        "simulation": best.get("simulation") if best else {"solved": False},
+    }
+
+    best_result["optimization"] = {
+        "status": "optimized" if converged else "max_iterations_reached",
+        "strategy": strategy,
+        "target_s11_db": target_s11_db,
+        "converged": converged,
+        "iterations": iterations,
+    }
+
+    return best_result
+
+
 def simulate_antenna(
     antenna_type="monopole",
     frequency_ghz=2.4,
@@ -630,6 +754,9 @@ def simulate_antenna(
     span_ghz=0.5,
     sweep_count=101,
     solve=True,
+    optimize: bool = False,
+    target_s11_db: float = -18.0,
+    max_optimize_iterations: int = 3,
     **build_kwargs,
 ):
     """Build an antenna, excite it, solve it and extract the S parameters.
@@ -780,6 +907,18 @@ def simulate_antenna(
             solve=solve,
             span_ghz=span_ghz,
             sweep_count=sweep_count,
+        )
+
+    if optimize and key in ("lpda", "yagi"):
+        # Auto-tune the geometry (element scale / driven length) so the
+        # solved resonance lands on the target frequency with a good S11.
+        return optimize_antenna(
+            antenna_type=key,
+            frequency_ghz=frequency_ghz,
+            results_dir=results_dir,
+            target_s11_db=target_s11_db,
+            max_iterations=max(1, int(max_optimize_iterations)),
+            **build_kwargs,
         )
 
     return {

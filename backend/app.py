@@ -74,6 +74,8 @@ class AntennaSimulateRequest(BaseModel):
     solve: bool = True
     results_dir: str = None
     project_path: str = None
+    optimize: bool = True
+    target_s11_db: float = -18.0
 
 
 class DesignParamsRequest(BaseModel):
@@ -399,6 +401,8 @@ def simulate(req: AntennaSimulateRequest):
             span_ghz=req.span_ghz,
             sweep_count=req.sweep_count,
             solve=req.solve,
+            optimize=req.optimize,
+            target_s11_db=req.target_s11_db,
             **build_kwargs,
         )
     except Exception as exc:      # noqa: BLE001 - report the failure cleanly
