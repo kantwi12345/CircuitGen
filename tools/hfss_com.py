@@ -621,6 +621,9 @@ def _reset_pyaedt_design(hfss):
         print(f"[reset] cache clear raised {type(exc).__name__}: {exc}")
 
 
+OPTIMIZE_STRATEGIES = ("lpda", "yagi", "patch")
+
+
 def optimize_antenna(
     antenna_type: str,
     frequency_ghz: float,
@@ -645,9 +648,13 @@ def optimize_antenna(
     key = str(antenna_type).lower()
     f_target_hz = float(frequency_ghz) * 1e9
 
-    strategy = "element_scale" if key == "lpda" else "driven_length"
+    strategy = {
+        "lpda": "element_scale",
+        "yagi": "driven_length",
+        "patch": "patch_length",
+    }.get(key)
 
-    if key not in ("lpda", "yagi"):
+    if key not in OPTIMIZE_STRATEGIES or strategy is None:
         return {
             "antenna_type": key,
             "frequency_ghz": frequency_ghz,
@@ -710,7 +717,7 @@ def optimize_antenna(
         # Propose the next geometry scale from the best configuration seen
         # so far: the tuned designs are wavelength-scaled, so the resonance
         # tracks inversely with the knob.
-        if key == "lpda":
+        if strategy == "element_scale":
             scale = float(best_overrides.get("element_scale") or 1.43)
             if dip_hz and dip_hz > 0:
                 proposed = scale * dip_hz / f_target_hz
@@ -718,13 +725,22 @@ def optimize_antenna(
                     break
                 best_overrides["element_scale"] = proposed
                 overrides = dict(best_overrides)
-        elif key == "yagi":
+        elif strategy == "driven_length":
             driven = float(best_overrides.get("driven_length_mm") or 56.0)
             if resonance_hz and resonance_hz > 0:
                 proposed = driven * resonance_hz / f_target_hz
                 if proposed == driven:
                     break
                 best_overrides["driven_length_mm"] = proposed
+                overrides = dict(best_overrides)
+        elif strategy == "patch_length":
+            length_mm = float(best_overrides.get("length_mm") or 96.2)
+            if resonance_hz and resonance_hz > 0:
+                # Patch resonance scales as 1/sqrt(L) -> L scales as 1/f^2.
+                proposed = length_mm * (resonance_hz / f_target_hz) ** 2
+                if proposed == length_mm:
+                    break
+                best_overrides["length_mm"] = proposed
                 overrides = dict(best_overrides)
 
     best_result = {
@@ -909,7 +925,7 @@ def simulate_antenna(
             sweep_count=sweep_count,
         )
 
-    if optimize and key in ("lpda", "yagi"):
+    if optimize and key in OPTIMIZE_STRATEGIES:
         # Auto-tune the geometry (element scale / driven length) so the
         # solved resonance lands on the target frequency with a good S11.
         return optimize_antenna(
