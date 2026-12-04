@@ -1,0 +1,40 @@
+{
+  "antenna_type": "lpda",
+  "frequency_ghz": 2.4,
+  "build": {
+    "status": "LPDA geometry created",
+    "frequency_ghz": 2.4,
+    "elements": 10,
+    "element_scale": 1.43,
+    "sweep_range_ghz": [
+      1.5,
+      3.5
+    ],
+    "port": {
+      "name": "1",
+      "type": "lumped",
+      "impedance": 100
+    },
+    "setup": "Setup1",
+    "sweep": "Sweep1",
+    "objects": [
+      "LPDA_Top",
+      "LPDA_Bottom",
+      "Port1",
+      "Region"
+    ]
+  },
+  "simulation": {
+    "setup": "Setup1",
+    "sweep": "Sweep1",
+    "solved": true,
+    "results_dir": "C:\\CircuitGen\\results\\lpda",
+    "summary": {
+      "S11": {
+        "frequency_hz": 2400000000.0,
+        "value_db": -32.911953627425305
+      }
+    },
+    "resonance_hz": 2421910800.3458366
+  }
+}

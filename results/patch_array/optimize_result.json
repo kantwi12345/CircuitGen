@@ -1,0 +1,70 @@
+{
+  "antenna_type": "patch_array",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 144.5698118209839,
+  "response": {
+    "antenna_type": "patch_array",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Patch array geometry created",
+      "frequency_ghz": 2.4,
+      "geom_scale": 0.9576,
+      "port": {
+        "name": "1",
+        "type": "lumped",
+        "impedance": 50
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Substrate",
+        "Ground",
+        "Top_Metal",
+        "Port1",
+        "Region"
+      ],
+      "simulation": {
+        "solved": true,
+        "summary": {
+          "S11": {
+            "frequency_hz": 2400000000.0,
+            "value_db": -11.561519873163434
+          }
+        },
+        "resonance_hz": 2403149997.8460402
+      }
+    },
+    "simulation": {
+      "solved": true,
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -11.561519873163434
+        }
+      },
+      "resonance_hz": 2403149997.8460402
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "geom_scale",
+      "target_s11_db": -10.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -2.2376464242149585,
+          "resonance_hz": 2298210371.876127,
+          "dip_hz": 2298210371.876127,
+          "dip_db": null
+        },
+        {
+          "iteration": 1,
+          "s11_db": -11.561519873163434,
+          "resonance_hz": 2403149997.8460402,
+          "dip_hz": 2403149997.8460402,
+          "dip_db": null
+        }
+      ]
+    }
+  }
+}

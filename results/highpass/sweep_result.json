@@ -1,0 +1,33 @@
+{
+  "antenna_type": "highpass",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 6.614959955215454,
+  "response": {
+    "antenna_type": "highpass",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Highpass filter geometry created",
+      "frequency_ghz": 2.4,
+      "port": {
+        "name": "1",
+        "type": "lumped",
+        "impedance": 50
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Substrate",
+        "Ground",
+        "Sec1",
+        "Sec2",
+        "Sec3",
+        "Port1",
+        "Port2",
+        "Region"
+      ]
+    },
+    "simulation": {
+      "solved": true
+    }
+  }
+}

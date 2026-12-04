@@ -1,0 +1,35 @@
+{
+  "antenna_type": "vivaldi",
+  "frequency_ghz": 6.5,
+  "elapsed_s": 142.32733416557312,
+  "response": {
+    "antenna_type": "vivaldi",
+    "frequency_ghz": 6.5,
+    "build": {
+      "status": "Vivaldi antenna geometry created",
+      "frequency_ghz": 6.5,
+      "port": {
+        "name": "1",
+        "type": "lumped",
+        "impedance": 50
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Substrate",
+        "Top_Conductor",
+        "Bottom_Conductor",
+        "Port1",
+        "Region"
+      ],
+      "simulation": {
+        "solved": true,
+        "touchstone": false
+      }
+    },
+    "simulation": {
+      "solved": true,
+      "touchstone": false
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "antenna_type": "helix",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 1683.9743328094482,
+  "response": {
+    "antenna_type": "helix",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Helix antenna geometry created",
+      "frequency_ghz": 2.4,
+      "geom_scale": 0.6935,
+      "port": {
+        "name": "1",
+        "type": "lumped",
+        "impedance": 140
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Ground",
+        "Helix",
+        "Feed_post",
+        "Port1",
+        "Region"
+      ],
+      "simulation": {
+        "solved": true,
+        "summary": {
+          "S11": {
+            "frequency_hz": 2400000000.0,
+            "value_db": -18.62294378251877
+          }
+        },
+        "resonance_hz": 2412372529.5106883
+      }
+    },
+    "simulation": {
+      "solved": true,
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -18.62294378251877
+        }
+      },
+      "resonance_hz": 2412372529.5106883
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "geom_scale",
+      "target_s11_db": -10.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -11.202716179651098,
+          "resonance_hz": 1800000000.0,
+          "dip_hz": 1800000000.0,
+          "dip_db": null
+        },
+        {
+          "iteration": 1,
+          "s11_db": -15.7855406460358,
+          "resonance_hz": 2219234775.779982,
+          "dip_hz": 2219234775.779982,
+          "dip_db": null
+        },
+        {
+          "iteration": 2,
+          "s11_db": -18.62294378251877,
+          "resonance_hz": 2412372529.5106883,
+          "dip_hz": 2412372529.5106883,
+          "dip_db": null
+        }
+      ]
+    }
+  }
+}

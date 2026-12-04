@@ -1,0 +1,51 @@
+{
+  "antenna_type": "loop",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 46.5433566570282,
+  "response": {
+    "antenna_type": "loop",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Loop antenna geometry created",
+      "frequency_ghz": 2.4,
+      "radius_mm": 19.9,
+      "wire_mm": 1.0,
+      "port": {
+        "name": "1",
+        "face": 54,
+        "start": [
+          -1.0,
+          -19.9,
+          0.0
+        ],
+        "end": [
+          1.0,
+          -19.9,
+          0.0
+        ],
+        "impedance": 100
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Wire_Loop",
+        "Gap_Box",
+        "Port1",
+        "Region"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\loop",
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -7.5048436656219835
+        }
+      },
+      "resonance_hz": 2652122909.7751565
+    }
+  }
+}

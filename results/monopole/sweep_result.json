@@ -1,0 +1,58 @@
+{
+  "antenna_type": "monopole",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 114.57834506034851,
+  "response": {
+    "antenna_type": "monopole",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Monopole geometry created",
+      "frequency_ghz": 2.4,
+      "monopole_length_mm": 31.25,
+      "monopole_radius_mm": 0.5,
+      "ground_half_mm": 50.0,
+      "lambda0_mm": 125.0,
+      "objects": [
+        "GroundPlane",
+        "Monopole",
+        "PortSheet",
+        "AirBox"
+      ],
+      "boundaries": [
+        "PerfE1",
+        "Rad1"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\monopole",
+      "port": {
+        "name": "LumpedPort1",
+        "face": 37,
+        "start": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "end": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "impedance": 50
+      },
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -8.108105914307147
+        }
+      },
+      "resonance_hz": 2150000000.0,
+      "antenna_parameters": {
+        "error": "(-2147352567, 'Exception occurred.', (0, None, None, None, 0, -2147024381), None)"
+      }
+    }
+  }
+}

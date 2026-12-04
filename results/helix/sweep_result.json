@@ -1,0 +1,33 @@
+{
+  "antenna_type": "helix",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 492.8280363082886,
+  "response": {
+    "antenna_type": "helix",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Helix antenna geometry created",
+      "frequency_ghz": 2.4,
+      "port": {
+        "name": "1",
+        "type": "lumped",
+        "impedance": 140
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Ground",
+        "Helix",
+        "Feed_post",
+        "Port1",
+        "Region"
+      ],
+      "simulation": {
+        "solved": true
+      }
+    },
+    "simulation": {
+      "solved": true
+    }
+  }
+}

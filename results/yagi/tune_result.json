@@ -1,0 +1,107 @@
+{
+  "antenna_type": "yagi",
+  "frequency_ghz": 2.5,
+  "build": {
+    "status": "Yagi-Uda prototype geometry created",
+    "frequency_ghz": 2.5,
+    "note": "Prototype dimensions scale with frequency (reference 2.5 GHz) and are assumed; tune for best match.",
+    "port": {
+      "name": "LumpedPort1",
+      "face": 79,
+      "start": [
+        24.0,
+        0.0,
+        -0.5
+      ],
+      "end": [
+        24.0,
+        0.0,
+        0.5
+      ],
+      "impedance": 50
+    },
+    "setup": "Setup1",
+    "sweep": "Sweep1",
+    "objects": [
+      "Reflector",
+      "DrivenElement",
+      "PortSheet",
+      "Director1",
+      "Director2",
+      "Director3",
+      "Boom",
+      "BoomFront",
+      "FeedCone",
+      "AirBox"
+    ]
+  },
+  "simulation": {
+    "setup": "Setup1",
+    "sweep": "Sweep1",
+    "solved": true,
+    "results_dir": "C:\\CircuitGen\\results\\yagi",
+    "port": {
+      "name": "LumpedPort1",
+      "reused": true
+    },
+    "setup_reused": true,
+    "sweep_reused": true,
+    "s_parameters": {
+      "S11": {
+        "expression": "S(1,1)",
+        "frequencies_hz": [
+          2250000000.0,
+          2300000000.0,
+          2350000000.0,
+          2400000000.0,
+          2450000000.0,
+          2500000000.0,
+          2550000000.0,
+          2600000000.0,
+          2650000000.0,
+          2700000000.0,
+          2750000000.0
+        ],
+        "traces": {
+          "S(1,1)": [
+            -0.4211009996959446,
+            0.0056871873919967335,
+            -0.9177819900828268,
+            -0.5677684462161992,
+            0.0055982346561380784,
+            0.3413357760221551,
+            0.5208723486366996,
+            0.6212140747807252,
+            0.6809520136763078,
+            0.718665672939813,
+            0.743710013482882
+          ],
+          "dB(S(1,1))": [
+            -4.185496451022791,
+            -10.100927282602537,
+            -0.5024945642751676,
+            -1.1163296014807542,
+            -1.7860061231277693,
+            -2.0689573187636863,
+            -2.160515409505736,
+            -2.176075043325138,
+            -2.161956845440141,
+            -2.1361967596697067,
+            -2.1060404643694004
+          ]
+        },
+        "errors": {}
+      }
+    },
+    "summary": {
+      "S11": {
+        "frequency_hz": 2500000000.0,
+        "value_db": -2.0689573187636863
+      }
+    },
+    "resonance_hz": 2294064982.7895875,
+    "antenna_parameters": {
+      "error": "(-2147352567, 'Exception occurred.', (0, None, None, None, 0, -2147024381), None)"
+    }
+  }
+}

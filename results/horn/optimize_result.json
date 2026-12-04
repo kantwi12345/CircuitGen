@@ -1,0 +1,68 @@
+{
+  "antenna_type": "horn",
+  "frequency_ghz": 10.0,
+  "elapsed_s": 88.6041271686554,
+  "response": {
+    "antenna_type": "horn",
+    "frequency_ghz": 10.0,
+    "build": {
+      "status": "Horn antenna geometry created",
+      "frequency_ghz": 10.0,
+      "geom_scale": 0.9262,
+      "preset": "xband",
+      "port": {
+        "name": "1",
+        "type": "wave"
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "objects": [
+        "Waveguide",
+        "Flare",
+        "Region"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\horn",
+      "summary": {
+        "S11": {
+          "frequency_hz": 10000000000.0,
+          "value_db": -22.550312365404647
+        }
+      },
+      "resonance_hz": 9047242974.223803
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "geom_scale",
+      "target_s11_db": -10.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -13.64251762545117,
+          "resonance_hz": 8199999999.999999,
+          "dip_hz": 8199999999.999999,
+          "dip_db": -29.463887147677813
+        },
+        {
+          "iteration": 1,
+          "s11_db": -20.427877273635243,
+          "resonance_hz": 11294914285.519985,
+          "dip_hz": 11294914285.519985,
+          "dip_db": -26.645965600851284
+        },
+        {
+          "iteration": 2,
+          "s11_db": -22.550312365404647,
+          "resonance_hz": 9047242974.223803,
+          "dip_hz": 9047242974.223803,
+          "dip_db": -24.666094038522797
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "antenna_type": "horn",
+  "frequency_ghz": 10.0,
+  "elapsed_s": 29.689902782440186,
+  "response": {
+    "antenna_type": "horn",
+    "frequency_ghz": 10.0,
+    "build": {
+      "status": "Horn antenna geometry created",
+      "frequency_ghz": 10.0,
+      "preset": "xband",
+      "port": {
+        "name": "1",
+        "type": "wave"
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "objects": [
+        "Waveguide",
+        "Flare",
+        "Region"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\horn",
+      "summary": {
+        "S11": {
+          "frequency_hz": 10000000000.0,
+          "value_db": -13.64251762545117
+        }
+      },
+      "resonance_hz": 8199999999.999999
+    }
+  }
+}

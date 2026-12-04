@@ -1,0 +1,77 @@
+{
+  "antenna_type": "vivaldi",
+  "frequency_ghz": 6.5,
+  "elapsed_s": 470.4269223213196,
+  "response": {
+    "antenna_type": "vivaldi",
+    "frequency_ghz": 6.5,
+    "build": {
+      "status": "Vivaldi antenna geometry created",
+      "frequency_ghz": 6.5,
+      "geom_scale": 2.2095,
+      "port": {
+        "name": "1",
+        "type": "lumped",
+        "impedance": 50
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Substrate",
+        "Top_Conductor",
+        "Bottom_Conductor",
+        "Port1",
+        "Region"
+      ],
+      "simulation": {
+        "solved": true,
+        "summary": {
+          "S11": {
+            "frequency_hz": 6500000000.0,
+            "value_db": -35.8182064487942
+          }
+        },
+        "resonance_hz": 6502735931.558507
+      }
+    },
+    "simulation": {
+      "solved": true,
+      "summary": {
+        "S11": {
+          "frequency_hz": 6500000000.0,
+          "value_db": -35.8182064487942
+        }
+      },
+      "resonance_hz": 6502735931.558507
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "geom_scale",
+      "target_s11_db": -10.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -7.250802845697798,
+          "resonance_hz": 9717481321.62094,
+          "dip_hz": 9717481321.62094,
+          "dip_db": null
+        },
+        {
+          "iteration": 1,
+          "s11_db": -14.46928692440385,
+          "resonance_hz": 9606591324.919939,
+          "dip_hz": 9606591324.919939,
+          "dip_db": null
+        },
+        {
+          "iteration": 2,
+          "s11_db": -35.8182064487942,
+          "resonance_hz": 6502735931.558507,
+          "dip_hz": 6502735931.558507,
+          "dip_db": null
+        }
+      ]
+    }
+  }
+}

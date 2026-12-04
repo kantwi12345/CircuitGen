@@ -76,7 +76,6 @@ def _build_geometry(editor, layout, created=None):
     patch_l = f"{layout['patch_length_mm']}mm"
     feed_x = f"{layout['feed_x_mm']}mm"
     feed_w = f"{layout['feed_width_mm']}mm"
-    feed_l = f"{layout['feed_length_mm']}mm"
     port_x = f"{layout['port_x_mm']}mm"
     air = (
         f"{layout['air_x_mm']}mm",
@@ -148,7 +147,8 @@ def _build_geometry(editor, layout, created=None):
     )
 
     #
-    # Feed Line - 50 ohm line from the board edge to the patch edge
+    # Feed Line - 50 ohm line from the board edge, extending into the
+    # patch when an inset tap is used (feed_rect_length_mm = gap + inset).
     #
     editor.CreateRectangle(
         [
@@ -158,7 +158,7 @@ def _build_geometry(editor, layout, created=None):
             "YStart:=", "0mm",
             "ZStart:=", substrate_h,
             "Width:=", feed_w,
-            "Height:=", feed_l,
+            "Height:=", f"{layout['feed_rect_length_mm']}mm",
             "WhichAxis:=", "Z"
         ],
         [
@@ -166,6 +166,36 @@ def _build_geometry(editor, layout, created=None):
             "Name:=", "FeedLine"
         ]
     )
+
+    # Inset tap: cut a window out of the patch around the feed line so the
+    # line only joins the patch metal at the inset depth. The two side
+    # strips of the window become the notch gaps.
+    if layout.get("feed_inset_mm", 0.0) > 0:
+        notch_w = layout["notch_width_mm"]
+        editor.CreateRectangle(
+            [
+                "NAME:RectangleParameters",
+                "IsCovered:=", True,
+                "XStart:=", f"{layout['feed_x_mm'] - notch_w}mm",
+                "YStart:=", f"{layout['patch_y_mm']}mm",
+                "ZStart:=", substrate_h,
+                "Width:=", f"{layout['feed_width_mm'] + 2.0 * notch_w}mm",
+                "Height:=", f"{layout['feed_inset_mm']}mm",
+                "WhichAxis:=", "Z"
+            ],
+            [
+                "NAME:Attributes",
+                "Name:=", "InsetCut"
+            ]
+        )
+        editor.Subtract(
+            [
+                "NAME:Selections",
+                "Blank Parts:=", "Patch",
+                "Tool Parts:=", "InsetCut",
+            ],
+            ["NAME:SubtractParameters", "KeepOriginals:=", False],
+        )
 
     #
     # Port Sheet - on the board edge, under the feed line
@@ -214,13 +244,15 @@ def create_patch_antenna(
     thickness_mm=1.6,
     er=4.4,
     substrate="FR4",
+    inset_mm=0.0,
 ):
 
     """
     Build the microstrip patch antenna.
 
     Every dimension is derived from the operating frequency and substrate so
-    the geometry is self-consistent at any frequency.
+    the geometry is self-consistent at any frequency. ``inset_mm`` sets the
+    inset-feed tap depth (0 = plain edge feed).
     """
 
     pythoncom.CoInitialize()
@@ -233,6 +265,7 @@ def create_patch_antenna(
             h_mm=thickness_mm,
             width_mm=width_mm,
             length_mm=length_mm,
+            inset_mm=inset_mm,
         )
 
         if layout["checks"]:
@@ -332,6 +365,8 @@ def create_patch_antenna(
             "patch_length_mm": layout["patch_length_mm"],
             "feed_width_mm": layout["feed_width_mm"],
             "feed_length_mm": layout["feed_length_mm"],
+            "feed_inset_mm": layout["feed_inset_mm"],
+            "notch_width_mm": layout["notch_width_mm"],
             "board_x_mm": layout["board_x_mm"],
             "board_y_mm": layout["board_y_mm"],
             "lambda0_mm": layout["lambda0_mm"],

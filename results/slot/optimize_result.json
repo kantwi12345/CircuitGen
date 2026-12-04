@@ -1,0 +1,56 @@
+{
+  "antenna_type": "slot",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 90.53154015541077,
+  "response": {
+    "antenna_type": "slot",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Slot antenna geometry created",
+      "frequency_ghz": 2.4,
+      "slot_length_mm": 60.9,
+      "slot_width_mm": 4.0,
+      "port": {
+        "name": "1",
+        "type": "lumped"
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "objects": [
+        "Substrate",
+        "Ground",
+        "Slot",
+        "Feedline",
+        "Port1",
+        "Region"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\slot",
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -19.238357192442706
+        }
+      },
+      "resonance_hz": 2405331889.49928
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "slot_length",
+      "target_s11_db": -10.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -19.238357192442706,
+          "resonance_hz": 2405331889.49928,
+          "dip_hz": 2405331889.49928
+        }
+      ]
+    }
+  }
+}

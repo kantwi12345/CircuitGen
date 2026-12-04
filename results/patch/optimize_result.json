@@ -1,0 +1,97 @@
+{
+  "antenna_type": "patch",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 104.77092909812927,
+  "response": {
+    "antenna_type": "patch",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Patch antenna ready for simulation",
+      "frequency_ghz": 2.4,
+      "substrate": "FR4",
+      "material": "FR4_epoxy",
+      "patch_width_mm": 38.04,
+      "patch_length_mm": 28.4139,
+      "feed_width_mm": 3.0,
+      "feed_length_mm": 16.0,
+      "feed_inset_mm": 7.8093,
+      "notch_width_mm": 1.5,
+      "board_x_mm": 69.268,
+      "board_y_mm": 60.028,
+      "lambda0_mm": 124.914,
+      "objects": [
+        "FR4_Substrate",
+        "GroundPlane",
+        "Patch",
+        "FeedLine",
+        "PortSheet",
+        "AirBox"
+      ],
+      "boundaries": [
+        "PerfE1",
+        "PerfE2",
+        "Rad1"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\patch",
+      "port": {
+        "name": "LumpedPort1",
+        "face": 102,
+        "start": [
+          34.634,
+          0.0,
+          0.0
+        ],
+        "end": [
+          34.634,
+          0.0,
+          1.6
+        ],
+        "impedance": 50
+      },
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -12.5131146179517
+        }
+      },
+      "resonance_hz": 2417859473.725314,
+      "antenna_parameters": {
+        "error": "(-2147352567, 'Exception occurred.', (0, None, None, None, 0, -2147024381), None)"
+      }
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "patch_length",
+      "target_s11_db": -10.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -1.6705762001483686,
+          "resonance_hz": 2205474992.502014,
+          "dip_hz": 2205474992.502014,
+          "dip_db": -7.529719159890165
+        },
+        {
+          "iteration": 1,
+          "s11_db": -7.8253849299291955,
+          "resonance_hz": 2397742697.903562,
+          "dip_hz": 2397742697.903562,
+          "dip_db": -7.8253849299291955
+        },
+        {
+          "iteration": 2,
+          "s11_db": -12.5131146179517,
+          "resonance_hz": 2417859473.725314,
+          "dip_hz": 2417859473.725314,
+          "dip_db": -12.5131146179517
+        }
+      ]
+    }
+  }
+}

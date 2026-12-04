@@ -1,4 +1,6 @@
+import math
 import os
+import time
 
 import pythoncom
 import win32com.client
@@ -621,7 +623,101 @@ def _reset_pyaedt_design(hfss):
         print(f"[reset] cache clear raised {type(exc).__name__}: {exc}")
 
 
-OPTIMIZE_STRATEGIES = ("lpda", "yagi", "patch")
+# Only this many solved PyAEDT desktops stay open (newest first); older
+# ones are closed so repeated builds/optimizations do not accumulate
+# multi-GB AEDT processes for the lifetime of the server.
+_PYAEDT_KEEPALIVE_MAX = 2
+
+
+def _keep_pyaedt(hfss):
+    """Track a live PyAEDT session, releasing the oldest ones past the cap."""
+
+    _PYAEDT_KEEPALIVE.append(hfss)
+    while len(_PYAEDT_KEEPALIVE) > _PYAEDT_KEEPALIVE_MAX:
+        old = _PYAEDT_KEEPALIVE.pop(0)
+        try:
+            old.release_desktop(close_projects=True, close_desktop=True)
+        except Exception:  # noqa: BLE001 - best effort cleanup
+            pass
+
+
+def _pyaedt_extract_s11(hfss, setup_name="Setup1", sweep_name="Sweep", ports=1):
+    """Read the S-parameter sweep of a PyAEDT session in the standard shape.
+
+    ``get_touchstone_data`` builds ``TouchstoneData`` objects that require
+    scikit-rf (not installed), so the report data is pulled directly through
+    ``post.get_solution_data`` instead and shaped like COM ``extract_s_parameters``
+    output: ``{"S11": {"frequencies_hz", "traces"}, ...}``.
+    """
+
+    solution = f"{setup_name} : {sweep_name}"
+    expressions = [f"S({i},{j})" for i in range(1, ports + 1)
+                   for j in range(1, ports + 1)]
+    sol = hfss.post.get_solution_data(
+        expressions=expressions, setup_sweep_name=solution
+    )
+    freqs = [float(f) for f in sol.primary_sweep_values]
+    # Frequencies are expected in Hz; tolerate GHz coming back instead.
+    if freqs and max(freqs) < 1e6:
+        freqs = [f * 1e9 for f in freqs]
+
+    results = {}
+    for i in range(1, ports + 1):
+        for j in range(1, ports + 1):
+            label = f"S{i}{j}"
+            mag_expr = f"S({i},{j})"
+            db_expr = f"dB(S({i},{j}))"
+            # data_db20 computes 20*log10(magnitude) itself: pass it the raw
+            # S expression. Passing the dB form would log the dB value again
+            # (e.g. -8 dB would come back as +18 dB).
+            results[label] = {
+                "expression": mag_expr,
+                "frequencies_hz": freqs,
+                "traces": {
+                    mag_expr: [float(v) for v in sol.data_magnitude(mag_expr)],
+                    db_expr: [float(v) for v in sol.data_db20(mag_expr)],
+                },
+                "errors": {},
+            }
+    return results
+
+
+OPTIMIZE_STRATEGIES = (
+    "lpda", "yagi", "patch", "monopole", "dipole", "loop",
+    "slot", "horn", "helix", "vivaldi", "patch_array",
+)
+
+
+def _patch_inset_mm(length_mm, s11_db, current_inset_mm=0.0):
+    """Inset-feed depth (mm) that matches a measured patch dip to 50 ohm.
+
+    At resonance the patch input resistance falls from the radiating edge
+    inward as R_in(d) = R_edge * cos^2(pi*d/L), and |S11| is invariant along
+    the 50 ohm feed line, so the measured dip gives the resistance currently
+    seen at the port. With no inset yet that is R_edge itself; with an inset
+    already applied it is R_in(d), which is divided back out by the same
+    cos^2 law before solving R_in(d_new) = 50 for the next depth. Returns
+    ``None`` when the dip is too shallow to trust or the edge resistance is
+    already near 50 ohm (an inset only lowers R further).
+    """
+
+    if s11_db is None or s11_db > -3.0:
+        return None
+    gamma = 10.0 ** (float(s11_db) / 20.0)
+    if gamma <= 0.0 or gamma >= 0.98:
+        return None
+    r_meas = 50.0 * (1.0 + gamma) / (1.0 - gamma)
+    r_edge = r_meas
+    if current_inset_mm > 0 and length_mm > 0:
+        cosine = math.cos(math.pi * min(float(current_inset_mm), 0.95 * length_mm) / length_mm)
+        if cosine < 0.2:
+            return None
+        r_edge = r_meas / (cosine * cosine)
+    if r_edge <= 52.0:
+        return None
+    depth = length_mm * math.acos(math.sqrt(50.0 / r_edge)) / math.pi
+    depth = min(max(depth, 0.2), 0.45 * length_mm)
+    return round(depth, 4)
 
 
 def optimize_antenna(
@@ -640,6 +736,19 @@ def optimize_antenna(
       resonance lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
     * ``yagi`` - tune the driven element length (``driven_length_mm``) so the
       resonance lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+    * ``patch`` - tune the patch length (``length_mm``) so the resonance lands
+      on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+    * ``monopole`` - tune the monopole radiator length (``length_mm``) so the
+      resonance lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+    * ``dipole`` - tune the dipole length (``length_mm``) so the resonance
+      lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+    * ``loop`` - tune the loop major radius (``radius_mm``) so the resonance
+      lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+    * ``slot`` - tune the slot length (``slot_length_mm``) so the resonance
+      lands on ``frequency_ghz`` with S11 <= ``target_s11_db``.
+    * ``horn`` / ``helix`` / ``vivaldi`` / ``patch_array`` - tune the
+      wavelength-scaled geometry via ``geom_scale`` so the resonance lands
+      on ``frequency_ghz`` with S11 <= ``target_s11_db``.
 
     Each iteration rebuilds the design, solves the sweep and reads S11 back,
     then proposes the next geometry scale from the measured resonance.
@@ -652,6 +761,14 @@ def optimize_antenna(
         "lpda": "element_scale",
         "yagi": "driven_length",
         "patch": "patch_length",
+        "monopole": "monopole_length",
+        "dipole": "dipole_length",
+        "loop": "loop_radius",
+        "slot": "slot_length",
+        "horn": "geom_scale",
+        "helix": "geom_scale",
+        "vivaldi": "geom_scale",
+        "patch_array": "geom_scale",
     }.get(key)
 
     if key not in OPTIMIZE_STRATEGIES or strategy is None:
@@ -674,15 +791,26 @@ def optimize_antenna(
     best = None
 
     for i in range(max(1, int(max_iterations))):
-        result = simulate_antenna(
-            antenna_type=key,
-            frequency_ghz=frequency_ghz,
-            results_dir=results_dir,
-            solve=True,
-            optimize=False,
-            target_s11_db=target_s11_db,
-            **overrides,
-        )
+        # HFSS COM calls can transiently fail right after a solve inside the
+        # same desktop session; retry the rebuild once before giving up.
+        attempt = 0
+        while True:
+            try:
+                result = simulate_antenna(
+                    antenna_type=key,
+                    frequency_ghz=frequency_ghz,
+                    results_dir=results_dir,
+                    solve=True,
+                    optimize=False,
+                    target_s11_db=target_s11_db,
+                    **overrides,
+                )
+                break
+            except Exception:  # noqa: BLE001 - bounded retry, then surface
+                attempt += 1
+                if attempt >= 2:
+                    raise
+                time.sleep(10.0)
         sim = result.get("simulation") or {}
         s_data = sim.get("s_parameters") or {}
         s11 = (sim.get("summary") or {}).get("S11") or {}
@@ -696,6 +824,23 @@ def optimize_antenna(
             "resonance_hz": resonance_hz,
             "dip_hz": dip_hz,
         }
+
+        # Deepest dip of the whole sweep: broadband designs (horn) can have
+        # their global minimum wander between modes, so the depth of the best
+        # dip relative to the target value tells us whether the target is
+        # matched even when the reported resonance is elsewhere.
+        dip_db = None
+        if s_data:
+            try:
+                trace_db, _ = hfss_sim._trace_values(
+                    s_data.get("S11") or {}, prefer_db=True
+                )
+                vals = [v for v in trace_db if isinstance(v, (int, float))]
+                if vals:
+                    dip_db = min(vals)
+                entry["dip_db"] = dip_db
+            except Exception:  # noqa: BLE001 - dip depth is advisory only
+                pass
         iterations.append(entry)
 
         if best is None or (s11_db is not None and (best.get("s11_db") is None or s11_db < best["s11_db"])):
@@ -704,11 +849,19 @@ def optimize_antenna(
             best["simulation"] = sim
             best_overrides = dict(overrides)
 
+        on_target_resonance = (
+            resonance_hz is not None
+            and abs(resonance_hz - f_target_hz) <= max(0.02 * f_target_hz, 1e6)
+        )
+        near_best_dip = (
+            dip_db is not None
+            and s11_db is not None
+            and s11_db <= dip_db + 3.0
+        )
         converged = bool(
             s11_db is not None
             and s11_db <= target_s11_db
-            and resonance_hz is not None
-            and abs(resonance_hz - f_target_hz) <= max(0.02 * f_target_hz, 1e6)
+            and (on_target_resonance or near_best_dip)
         )
 
         if converged or i == max(1, int(max_iterations)) - 1:
@@ -728,19 +881,98 @@ def optimize_antenna(
         elif strategy == "driven_length":
             driven = float(best_overrides.get("driven_length_mm") or 56.0)
             if resonance_hz and resonance_hz > 0:
-                proposed = driven * resonance_hz / f_target_hz
+                proposed = round(driven * resonance_hz / f_target_hz, 4)
                 if proposed == driven:
                     break
                 best_overrides["driven_length_mm"] = proposed
                 overrides = dict(best_overrides)
         elif strategy == "patch_length":
-            length_mm = float(best_overrides.get("length_mm") or 96.2)
+            length_mm = float(
+                best_overrides.get("length_mm")
+                or ((best or {}).get("build") or {}).get("patch_length_mm")
+                or 96.2
+            )
             if resonance_hz and resonance_hz > 0:
-                # Patch resonance scales as 1/sqrt(L) -> L scales as 1/f^2.
-                proposed = length_mm * (resonance_hz / f_target_hz) ** 2
-                if proposed == length_mm:
+                on_target = abs(resonance_hz - f_target_hz) <= max(
+                    0.02 * f_target_hz, 1e6
+                )
+                if on_target:
+                    # Resonance is placed: deepen the match with an inset
+                    # tap (a plain 50 ohm edge feed on a half-wave patch
+                    # sees 150-300 ohm and caps near -8 dB).
+                    inset = float(best_overrides.get("inset_mm") or 0.0)
+                    proposed = _patch_inset_mm(length_mm, s11_db, inset)
+                    if proposed is None or abs(proposed - inset) < 0.05:
+                        break
+                    best_overrides["inset_mm"] = proposed
+                    overrides = dict(best_overrides)
+                else:
+                    # Patch resonance tracks inversely with the resonant length.
+                    proposed = round(length_mm * resonance_hz / f_target_hz, 4)
+                    if proposed == length_mm:
+                        break
+                    best_overrides["length_mm"] = proposed
+                    overrides = dict(best_overrides)
+        elif strategy == "monopole_length":
+            length_mm = float(
+                best_overrides.get("length_mm")
+                or (3e8 / f_target_hz) * 1000.0 / 4.0
+            )
+            if resonance_hz and resonance_hz > 0:
+                # Monopole resonance tracks inversely with radiator length.
+                proposed = round(length_mm * resonance_hz / f_target_hz, 4)
+                if proposed <= 0 or proposed == length_mm:
                     break
                 best_overrides["length_mm"] = proposed
+                overrides = dict(best_overrides)
+        elif strategy == "dipole_length":
+            length_mm = float(
+                best_overrides.get("length_mm")
+                or (3e8 / f_target_hz) * 1000.0 / 2.0
+            )
+            if resonance_hz and resonance_hz > 0:
+                # Half-wave dipole resonance tracks inversely with length.
+                proposed = round(length_mm * resonance_hz / f_target_hz, 4)
+                if proposed <= 0 or proposed == length_mm:
+                    break
+                best_overrides["length_mm"] = proposed
+                overrides = dict(best_overrides)
+        elif strategy == "loop_radius":
+            radius = float(
+                best_overrides.get("radius_mm")
+                or (19.9 * (2.4 / (f_target_hz / 1e9)))
+            )
+            if resonance_hz and resonance_hz > 0:
+                # Loop resonance tracks inversely with the loop circumference.
+                proposed = round(radius * resonance_hz / f_target_hz, 4)
+                if proposed <= 0 or proposed == radius:
+                    break
+                best_overrides["radius_mm"] = proposed
+                overrides = dict(best_overrides)
+        elif strategy == "slot_length":
+            slot_mm = best_overrides.get("slot_length_mm")
+            if slot_mm is None:
+                built = ((best or {}).get("build") or {}).get("slot_length_mm")
+                # The builder takes the slot length in reference (2.4 GHz)
+                # units and scales it, so convert the built value back.
+                slot_mm = float(built) * frequency_ghz / 2.4 if built else 60.9
+            slot_mm = float(slot_mm)
+            if resonance_hz and resonance_hz > 0:
+                # Slot resonance tracks inversely with the slot length.
+                proposed = round(slot_mm * resonance_hz / f_target_hz, 4)
+                if proposed <= 0 or proposed == slot_mm:
+                    break
+                best_overrides["slot_length_mm"] = proposed
+                overrides = dict(best_overrides)
+        elif strategy == "geom_scale":
+            geom = float(best_overrides.get("geom_scale") or 1.0)
+            if resonance_hz and resonance_hz > 0:
+                # Wavelength-scaled designs: bigger geometry -> lower
+                # resonance, so the scale tracks the measured resonance.
+                proposed = round(geom * resonance_hz / f_target_hz, 4)
+                if proposed <= 0 or proposed == geom:
+                    break
+                best_overrides["geom_scale"] = proposed
                 overrides = dict(best_overrides)
 
     best_result = {
@@ -788,6 +1020,20 @@ def simulate_antenna(
         raise ValueError(
             f"unknown antenna type '{antenna_type}' "
             f"(expected one of {', '.join(sorted(DESIGN_NAMES))})"
+        )
+
+    if optimize and key in OPTIMIZE_STRATEGIES:
+        # Auto-tune: every iteration below rebuilds and re-solves with
+        # optimize=False, so this cannot recurse. Dispatching before the
+        # first build also skips a redundant baseline solve and covers the
+        # PyAEDT types, which otherwise return early without optimizing.
+        return optimize_antenna(
+            antenna_type=key,
+            frequency_ghz=frequency_ghz,
+            results_dir=results_dir,
+            target_s11_db=target_s11_db,
+            max_iterations=max(1, int(max_optimize_iterations)),
+            **build_kwargs,
         )
 
     if key == "patch":
@@ -926,8 +1172,8 @@ def simulate_antenna(
         )
 
     if optimize and key in OPTIMIZE_STRATEGIES:
-        # Auto-tune the geometry (element scale / driven length) so the
-        # solved resonance lands on the target frequency with a good S11.
+        # Unreachable in practice (handled before the build above); kept so
+        # a future reordering of this function cannot silently drop tuning.
         return optimize_antenna(
             antenna_type=key,
             frequency_ghz=frequency_ghz,
@@ -952,6 +1198,7 @@ def create_patch_antenna(
     thickness_mm=1.6,
     er=4.4,
     substrate="FR4",
+    inset_mm=0.0,
 ):
 
     """
@@ -960,6 +1207,7 @@ def create_patch_antenna(
     All dimensions are derived from the operating frequency and substrate
     (feed width, feed length, board size, port sheet and air box scale
     together), so the geometry stays valid at any frequency.
+    ``inset_mm`` sets the inset-feed tap depth (0 = plain edge feed).
 
     The implementation lives in tools/patch_builder.py.
     """
@@ -975,10 +1223,11 @@ def create_patch_antenna(
         thickness_mm=thickness_mm,
         er=er,
         substrate=substrate,
+        inset_mm=inset_mm,
     )
 
 
-def create_monopole_antenna(frequency_ghz=2.4):
+def create_monopole_antenna(frequency_ghz=2.4, length_mm=None):
 
     """
     Quarter-wave monopole.
@@ -1023,7 +1272,7 @@ def create_monopole_antenna(frequency_ghz=2.4):
             "3D Modeler"
         )
 
-        monopole_length = layout["monopole_length_mm"]
+        monopole_length = float(length_mm) if length_mm is not None else layout["monopole_length_mm"]
         monopole_radius = layout["monopole_radius_mm"]
         ground_half = layout["ground_half_mm"]
 
@@ -1182,7 +1431,7 @@ def create_monopole_antenna(frequency_ghz=2.4):
         pythoncom.CoUninitialize()
 
 
-def create_dipole_antenna(frequency_ghz=2.4):
+def create_dipole_antenna(frequency_ghz=2.4, length_mm=None):
 
     """
     Half-wave dipole with a feed gap.
@@ -1225,7 +1474,7 @@ def create_dipole_antenna(frequency_ghz=2.4):
             "3D Modeler"
         )
 
-        dipole_length = layout["dipole_length_mm"]
+        dipole_length = float(length_mm) if length_mm is not None else layout["dipole_length_mm"]
         dipole_radius = layout["dipole_radius_mm"]
         gap_length = layout["gap_length_mm"]
         gap_radius = layout["gap_radius_mm"]
@@ -1619,7 +1868,7 @@ def create_slot_antenna(frequency_ghz=2.4, use_variables=True,
         pythoncom.CoUninitialize()
 
 
-def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
+def create_loop_antenna(frequency_ghz=2.4, use_variables=True, radius_mm=None):
     pythoncom.CoInitialize()
     try:
         R0, a0, g0 = 19.9, 1.0, 2.0
@@ -1628,7 +1877,10 @@ def create_loop_antenna(frequency_ghz=2.4, use_variables=True):
         Z_PORT = 100
 
         scale = f0 / frequency_ghz
-        R = R0 * scale
+        # HFSS rejects the lumped-port assignment when coordinates carry
+        # full double precision (e.g. -21.990519126885673mm), so keep the
+        # radius at sub-micron resolution.
+        R = round(float(radius_mm) if radius_mm is not None else R0 * scale, 4)
         a = a0 * scale
         g = g0 * scale
         lam0 = 299.792458 / frequency_ghz
@@ -2197,7 +2449,7 @@ def create_yagi_uda_antenna_prototype(
 
     finally:
         pythoncom.CoUninitialize()
-def create_horn_antenna(frequency_ghz=10.0, use_variables=True):
+def create_horn_antenna(frequency_ghz=10.0, use_variables=True, geom_scale=1.0):
     pythoncom.CoInitialize()
     try:
         a0, b0, Lw0 = 22.86, 10.16, 30.0
@@ -2205,7 +2457,9 @@ def create_horn_antenna(frequency_ghz=10.0, use_variables=True):
         f0 = 10.0
         f_start0, f_stop0 = 8.2, 12.4
 
-        scale = f0 / frequency_ghz
+        # geom_scale lets the optimizer stretch/shrink the whole (wavelength-
+        # scaled) horn while the sweep window stays centred on frequency_ghz.
+        scale = f0 / frequency_ghz * float(geom_scale)
         a = a0 * scale
         b = b0 * scale
         Lw = Lw0 * scale
@@ -2366,6 +2620,7 @@ def create_horn_antenna(frequency_ghz=10.0, use_variables=True):
         return {
             "status": "Horn antenna geometry created",
             "frequency_ghz": frequency_ghz,
+            "geom_scale": round(float(geom_scale), 4),
             "preset": "xband",
             "port": {"name": "1", "type": "wave"},
             "setup": "Setup1",
@@ -2628,14 +2883,18 @@ def create_lpda_antenna(
     finally:
         pythoncom.CoUninitialize()
 
-def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
+def create_helix_antenna(
+    frequency_ghz=2.4, solve=False, use_variables=True, geom_scale=1.0
+):
     from pyaedt import Hfss
 
     _patch_pyaedt_error_reporting()
     import os
 
     f0 = 2.4
-    scale = f0 / frequency_ghz
+    # geom_scale stretches/shrinks the whole helix while the sweep window
+    # stays centred on frequency_ghz (it is the optimizer's tuning knob).
+    scale = f0 / frequency_ghz * float(geom_scale)
     lam0 = 299.792458 / frequency_ghz
     D = (299.792458 / f0) / 3.141592653589793 * scale   # helix diameter
     S = 0.25 * (299.792458 / f0) * scale                  # pitch
@@ -2765,6 +3024,7 @@ def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
     result = {
         "status": "Helix antenna geometry created",
         "frequency_ghz": frequency_ghz,
+        "geom_scale": round(float(geom_scale), 4),
         "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
         "setup": "Setup1",
         "sweep": "Sweep",
@@ -2773,36 +3033,35 @@ def create_helix_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
 
     if solve:
         hfss.analyze()
-        # Extract S11
         try:
-            ts = hfss.get_touchstone_data(setup="Setup1", sweep="Sweep")
-            # ts is a dict or data; try to get S11
-            s11_vals = None
-            freqs = None
-            if isinstance(ts, dict):
-                # find S(1,1) key
-                for k, v in ts.items():
-                    if "S(1,1)" in str(k) or "S11" in str(k):
-                        s11_vals = v
-                        break
+            data = _pyaedt_extract_s11(hfss, "Setup1", "Sweep")
             result["simulation"] = {
                 "solved": True,
-                "s_parameters": ts,
+                "s_parameters": data,
+                "summary": hfss_sim.summarise_s_parameters(
+                    data, frequency_hz=frequency_ghz * 1e9
+                ),
+                "resonance_hz": hfss_sim.resonant_frequency(data, "S11"),
             }
         except Exception as e:
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
-    _PYAEDT_KEEPALIVE.append(hfss)
+    _keep_pyaedt(hfss)
     return result
 
-def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
+def create_vivaldi_antenna(
+    frequency_ghz=6.5, solve=False, use_variables=True, geom_scale=1.0
+):
     import math
     from pyaedt import Hfss
 
     _patch_pyaedt_error_reporting()
 
     f0 = 6.5
-    scale = f0 / frequency_ghz
+    # geom_scale is the optimizer's tuning knob: it scales the geometry (the
+    # taper's exponential rate R_in/R_out divides by the same scale, so the
+    # outline stays shape-similar) while the sweep stays on frequency_ghz.
+    scale = f0 / frequency_ghz * float(geom_scale)
     W_sub0, L_sub0, h0 = 50.0, 65.0, 1.6
     Wf0 = 3.0
     L_taper0 = 50.0
@@ -2933,6 +3192,7 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
     result = {
         "status": "Vivaldi antenna geometry created",
         "frequency_ghz": frequency_ghz,
+        "geom_scale": round(float(geom_scale), 4),
         "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
         "setup": "Setup1",
         "sweep": "Sweep",
@@ -2942,21 +3202,31 @@ def create_vivaldi_antenna(frequency_ghz=6.5, solve=False, use_variables=True):
     if solve:
         hfss.analyze()
         try:
-            ts = hfss.get_touchstone_data(setup="Setup1", sweep="Sweep")
-            result["simulation"] = {"solved": True, "touchstone": ts}
+            data = _pyaedt_extract_s11(hfss, "Setup1", "Sweep")
+            result["simulation"] = {
+                "solved": True,
+                "s_parameters": data,
+                "summary": hfss_sim.summarise_s_parameters(
+                    data, frequency_hz=frequency_ghz * 1e9
+                ),
+                "resonance_hz": hfss_sim.resonant_frequency(data, "S11"),
+            }
         except Exception as e:
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
-    _PYAEDT_KEEPALIVE.append(hfss)
+    _keep_pyaedt(hfss)
     return result
 
-def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=True):
+def create_patch_array_antenna(
+    frequency_ghz=2.4, solve=False, use_variables=True, geom_scale=1.0
+):
     from pyaedt import Hfss
 
     _patch_pyaedt_error_reporting()
 
     f0 = 2.4
-    scale = f0 / frequency_ghz
+    # geom_scale is the optimizer's tuning knob (wavelength-scaled layout).
+    scale = f0 / frequency_ghz * float(geom_scale)
     W_sub0, L_sub0, h0 = 140.0, 80.0, 1.6
     Wp0, Lp0 = 38.0, 29.4
     d0 = 70.0
@@ -3092,6 +3362,7 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
     result = {
         "status": "Patch array geometry created",
         "frequency_ghz": frequency_ghz,
+        "geom_scale": round(float(geom_scale), 4),
         "port": {"name": "1", "type": "lumped", "impedance": Z_PORT},
         "setup": "Setup1",
         "sweep": "Sweep",
@@ -3101,12 +3372,19 @@ def create_patch_array_antenna(frequency_ghz=2.4, solve=False, use_variables=Tru
     if solve:
         hfss.analyze()
         try:
-            ts = hfss.get_touchstone_data(setup="Setup1", sweep="Sweep")
-            result["simulation"] = {"solved": True, "touchstone": ts}
+            data = _pyaedt_extract_s11(hfss, "Setup1", "Sweep")
+            result["simulation"] = {
+                "solved": True,
+                "s_parameters": data,
+                "summary": hfss_sim.summarise_s_parameters(
+                    data, frequency_hz=frequency_ghz * 1e9
+                ),
+                "resonance_hz": hfss_sim.resonant_frequency(data, "S11"),
+            }
         except Exception as e:
             result["simulation"] = {"solved": True, "extract_error": str(e)}
 
-    _PYAEDT_KEEPALIVE.append(hfss)
+    _keep_pyaedt(hfss)
     return result
 
 def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
@@ -3217,7 +3495,22 @@ def create_highpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         "sweep": "Sweep",
         "objects": ["Substrate", "Ground"] + parts + ["Port1", "Port2", "Region"],
     }
-    _PYAEDT_KEEPALIVE.append(hfss)
+    if solve:
+        hfss.analyze()
+        try:
+            data = _pyaedt_extract_s11(hfss, "Setup1", "Sweep", ports=2)
+            result["simulation"] = {
+                "solved": True,
+                "s_parameters": data,
+                "summary": hfss_sim.summarise_s_parameters(
+                    data, frequency_hz=frequency_ghz * 1e9
+                ),
+                "resonance_hz": hfss_sim.resonant_frequency(data, "S11"),
+            }
+        except Exception as e:
+            result["simulation"] = {"solved": True, "extract_error": str(e)}
+
+    _keep_pyaedt(hfss)
     return result
 
 def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
@@ -3331,5 +3624,20 @@ def create_lowpass_filter(frequency_ghz=2.4, solve=False, use_variables=True):
         "sweep": "Sweep",
         "objects": ["Substrate", "Ground", "Top_Metal", "Port1", "Port2", "Region"],
     }
-    _PYAEDT_KEEPALIVE.append(hfss)
+    if solve:
+        hfss.analyze()
+        try:
+            data = _pyaedt_extract_s11(hfss, "Setup1", "Sweep", ports=2)
+            result["simulation"] = {
+                "solved": True,
+                "s_parameters": data,
+                "summary": hfss_sim.summarise_s_parameters(
+                    data, frequency_hz=frequency_ghz * 1e9
+                ),
+                "resonance_hz": hfss_sim.resonant_frequency(data, "S11"),
+            }
+        except Exception as e:
+            result["simulation"] = {"solved": True, "extract_error": str(e)}
+
+    _keep_pyaedt(hfss)
     return result

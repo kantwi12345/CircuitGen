@@ -1,0 +1,58 @@
+{
+  "antenna_type": "dipole",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 123.61191749572754,
+  "response": {
+    "antenna_type": "dipole",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Dipole geometry created",
+      "frequency_ghz": 2.4,
+      "dipole_length_mm": 62.5,
+      "dipole_radius_mm": 1.0,
+      "gap_length_mm": 1.0,
+      "gap_radius_mm": 1.0,
+      "lambda0_mm": 125.0,
+      "objects": [
+        "Dipole",
+        "Gap",
+        "PortSheet",
+        "AirBox"
+      ],
+      "boundaries": [
+        "Rad1"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\dipole",
+      "port": {
+        "name": "LumpedPort1",
+        "face": 53,
+        "start": [
+          0.0,
+          0.0,
+          -0.5
+        ],
+        "end": [
+          0.0,
+          0.0,
+          0.5
+        ],
+        "impedance": 50
+      },
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -7.118926798061436
+        }
+      },
+      "resonance_hz": 2150000000.0,
+      "antenna_parameters": {
+        "error": "(-2147352567, 'Exception occurred.', (0, None, None, None, 0, -2147024381), None)"
+      }
+    }
+  }
+}

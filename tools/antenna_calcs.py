@@ -152,6 +152,7 @@ def patch_layout(
     h_mm=1.6,
     width_mm=None,
     length_mm=None,
+    inset_mm=0.0,
 ):
     """
     Full parametric layout of the microstrip patch antenna.
@@ -165,6 +166,13 @@ def patch_layout(
       patch         : centred in X, fed from the -Y edge
       port sheet    : on the board edge, under the feed line
       air box       : >= lambda0/4 above the radiator, lambda0/8 around
+
+    ``inset_mm`` feeds the line ``inset_mm`` into the patch: a notch window
+    (``feed_width + 2 * notch_width`` wide) is cut out of the patch so the
+    line only joins the metal at the inset depth. The edge input resistance
+    of a half-wave patch is ~150-300 ohm, so a plain 50 ohm edge feed caps
+    S11 around -8 dB; the inset moves the tap point down the standing wave
+    until it matches 50 ohm (R_in = R_edge * cos^2(pi*d/L)).
     """
 
     if freq_ghz <= 0:
@@ -174,11 +182,22 @@ def patch_layout(
 
     if width_mm is None or length_mm is None:
         dims = patch_dimensions(freq_ghz, er, h_mm)
-        width_mm = dims["width_mm"]
-        length_mm = dims["length_mm"]
+        # Fill only the missing dimension so an explicitly provided
+        # width/length override is preserved.
+        if width_mm is None:
+            width_mm = dims["width_mm"]
+        if length_mm is None:
+            length_mm = dims["length_mm"]
 
     feed_width = e24_round(microstrip_width_50ohm(er, h_mm))
     feed_length = e24_round(lam0_mm / 8.0)
+
+    inset = float(inset_mm or 0.0)
+    if inset < 0:
+        raise ValueError(f"Invalid inset: {inset_mm}")
+    # Clearance either side of the feed inside the inset notch: about the
+    # substrate height so the slot does not couple across.
+    notch_gap = round(max(0.5, min(feed_width * 0.5, h_mm)), 3)
 
     margin = max(8.0, lam0_mm / 8.0)
 
@@ -206,6 +225,9 @@ def patch_layout(
         "feed_width_mm": feed_width,
         "feed_length_mm": feed_length,
         "feed_x_mm": round(feed_x, 3),
+        "feed_inset_mm": round(inset, 4),
+        "feed_rect_length_mm": round(feed_length + inset, 4),
+        "notch_width_mm": notch_gap,
         "board_x_mm": round(board_x, 3),
         "board_y_mm": round(board_y, 3),
         "port_x_mm": round(feed_x, 3),
@@ -258,6 +280,15 @@ def validate_patch_layout(layout):
         problems.append("feed line has no length")
     if fx + fw > px + pw + 1e-6 or fx + fw < px - 1e-6:
         problems.append("feed line is not under the patch")
+
+    # inset tap must stay inside the patch and leave radiating metal beyond
+    inset = layout.get("feed_inset_mm") or 0.0
+    if inset < 0 or inset >= pl:
+        problems.append("inset depth leaves no patch beyond the tap")
+    if inset > 0:
+        notch = layout.get("notch_width_mm") or 0.0
+        if fx - notch < px - 1e-6 or fx + fw + notch > px + pw + 1e-6:
+            problems.append("inset notch breaks out of the patch in X")
 
     # port sheet must match the feed line
     if abs(layout["port_x_mm"] - fx) > 1e-6:

@@ -1,0 +1,66 @@
+{
+  "antenna_type": "patch",
+  "frequency_ghz": 2.4,
+  "elapsed_s": 32.52717065811157,
+  "response": {
+    "antenna_type": "patch",
+    "frequency_ghz": 2.4,
+    "build": {
+      "status": "Patch antenna ready for simulation",
+      "frequency_ghz": 2.4,
+      "substrate": "FR4",
+      "material": "FR4_epoxy",
+      "patch_width_mm": 38.04,
+      "patch_length_mm": 30.92,
+      "feed_width_mm": 3.0,
+      "feed_length_mm": 16.0,
+      "board_x_mm": 69.268,
+      "board_y_mm": 62.534,
+      "lambda0_mm": 124.914,
+      "objects": [
+        "FR4_Substrate",
+        "GroundPlane",
+        "Patch",
+        "FeedLine",
+        "PortSheet",
+        "AirBox"
+      ],
+      "boundaries": [
+        "PerfE1",
+        "PerfE2",
+        "Rad1"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\patch",
+      "port": {
+        "name": "LumpedPort1",
+        "face": 80,
+        "start": [
+          34.634,
+          0.0,
+          0.0
+        ],
+        "end": [
+          34.634,
+          0.0,
+          1.6
+        ],
+        "impedance": 50
+      },
+      "summary": {
+        "S11": {
+          "frequency_hz": 2400000000.0,
+          "value_db": -1.6705762001483686
+        }
+      },
+      "resonance_hz": 2205474992.502014,
+      "antenna_parameters": {
+        "error": "(-2147352567, 'Exception occurred.', (0, None, None, None, 0, -2147024381), None)"
+      }
+    }
+  }
+}
