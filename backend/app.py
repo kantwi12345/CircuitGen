@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import os
@@ -76,6 +77,7 @@ class AntennaSimulateRequest(BaseModel):
     project_path: str = None
     optimize: bool = True
     target_s11_db: float = -18.0
+    include_traces: bool = False   # keep the S11 sweep trace for plotting
 
 
 class DesignParamsRequest(BaseModel):
@@ -412,12 +414,91 @@ def simulate(req: AntennaSimulateRequest):
             "frequency_ghz": req.frequency_ghz,
         }
 
-    simulation = result["simulation"]
+    simulation = result.get("simulation") or {}
+    result["simulation"] = simulation
 
-    # the raw traces are large, the summary is what callers usually want
-    simulation.pop("s_parameters", None)
+    # the raw traces are large; keep a trimmed S11 trace only when the
+    # caller (the web UI) explicitly asks for plotting data
+    if req.include_traces:
+        simulation["s_parameters"] = _trim_s11_trace(
+            simulation.get("s_parameters")
+        )
+    else:
+        simulation.pop("s_parameters", None)
 
     return result
+
+
+def _trim_s11_trace(s_parameters):
+    """Reduce extracted S parameters to plottable {freq, dB} arrays."""
+
+    trimmed = {}
+
+    for label, data in (s_parameters or {}).items():
+        traces = data.get("traces") or {}
+        db_key = next((k for k in traces if k.startswith("dB(")), None)
+        if db_key is None:
+            continue
+        values = traces.get(db_key) or []
+        frequencies = data.get("frequencies_hz") or []
+        if not values or not frequencies:
+            continue
+        trimmed[label] = {
+            "frequencies_hz": frequencies,
+            "db": values,
+        }
+
+    return trimmed
+
+
+# --------------------------------------------------------------------------
+# Saved run artifacts under results/ - powers the UI history panel
+# --------------------------------------------------------------------------
+
+results_root = os.path.join(os.path.dirname(static_dir), "results")
+
+
+@app.get("/hfss/results")
+def list_result_files():
+    """List every saved result JSON under results/, newest first."""
+
+    entries = []
+
+    if os.path.isdir(results_root):
+        for dirpath, _dirs, files in os.walk(results_root):
+            for name in files:
+                if not name.lower().endswith(".json"):
+                    continue
+                full = os.path.join(dirpath, name)
+                rel = os.path.relpath(full, results_root).replace(os.sep, "/")
+                stat = os.stat(full)
+                entries.append({
+                    "path": rel,
+                    "name": name,
+                    "group": os.path.relpath(dirpath, results_root)
+                    .replace(os.sep, "/"),
+                    "size": stat.st_size,
+                    "modified": stat.st_mtime,
+                })
+
+    entries.sort(key=lambda e: e["modified"], reverse=True)
+    return {"results": entries}
+
+
+@app.get("/hfss/results/{relpath:path}")
+def get_result_file(relpath: str):
+    """Serve one saved result JSON, refusing paths outside results/."""
+
+    full = os.path.realpath(os.path.join(results_root, relpath))
+    root = os.path.realpath(results_root)
+
+    if not full.startswith(root + os.sep) or not full.lower().endswith(".json"):
+        return {"error": "result not found"}
+
+    if not os.path.isfile(full):
+        return {"error": "result not found"}
+
+    return FileResponse(full, media_type="application/json")
 
 
 # --------------------------------------------------------------------------

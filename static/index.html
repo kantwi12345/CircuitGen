@@ -1,193 +1,1229 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CircuitGen Build Interface</title>
-  <style>
-    body { font-family: Arial, sans-serif; max-width: 720px; margin: 0 auto; padding: 24px; background: #f7f7f8; color: #222; }
-    h1 { font-size: 24px; }
-    .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
-    label { display: block; margin: 8px 0 4px; font-weight: bold; font-size: 14px; }
-    select, input { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
-    button { margin-top: 12px; padding: 10px 16px; background: #0066cc; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; }
-    button:hover { background: #0052a3; }
-    #result { background: #f0f0f0; border-radius: 6px; padding: 12px; white-space: pre-wrap; word-wrap: break-word; margin-top: 12px; font-family: monospace; font-size: 13px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CircuitGen — HFSS Antenna Studio</title>
+<style>
+  :root {
+    --bg: #070b11;
+    --panel: #0d1420;
+    --panel-2: #101a2a;
+    --border: #1d2a3f;
+    --text: #dce6f5;
+    --muted: #7c8ba6;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --violet: #a78bfa;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(1200px 600px at 70% -10%, rgba(34, 211, 238, 0.07), transparent 60%),
+      radial-gradient(900px 500px at 0% 100%, rgba(167, 139, 250, 0.05), transparent 60%),
+      linear-gradient(rgba(29, 42, 63, 0.35) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(29, 42, 63, 0.35) 1px, transparent 1px),
+      var(--bg);
+    background-size: auto, auto, 42px 42px, 42px 42px, auto;
+    color: var(--text);
+    min-height: 100vh;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #22334d; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover { background: #2c4263; }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(13, 20, 32, 0.85);
+    backdrop-filter: blur(6px);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .logo {
+    font-family: var(--mono);
+    font-size: 20px; font-weight: 700; letter-spacing: 3px;
+    color: var(--cyan);
+    text-shadow: 0 0 18px rgba(34, 211, 238, 0.55);
+  }
+  .logo span { color: var(--text); text-shadow: none; }
+  .tagline { color: var(--muted); font-size: 12.5px; letter-spacing: 1.5px; text-transform: uppercase; }
+  .spacer { flex: 1; }
+  .health {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 5px 12px; background: var(--panel);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  /* ---------- layout ---------- */
+  .layout {
+    display: grid;
+    grid-template-columns: 350px minmax(0, 1fr) 300px;
+    gap: 16px;
+    padding: 18px 22px 40px;
+    align-items: start;
+  }
+  @media (max-width: 1250px) { .layout { grid-template-columns: 340px minmax(0, 1fr); } .library { grid-column: 1 / -1; } }
+  @media (max-width: 860px)  { .layout { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .panel + .panel { margin-top: 16px; }
+  .panel h2 {
+    margin: 0 0 12px;
+    font-size: 11.5px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+  /* ---------- antenna type cards ---------- */
+  .type-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .type-card {
+    background: #0b1320;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 4px 7px;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color .15s, transform .15s, box-shadow .15s;
+    user-select: none;
+  }
+  .type-card svg { width: 30px; height: 30px; stroke: var(--muted); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
+  .type-card .lbl { display: block; margin-top: 4px; font-size: 10.5px; color: var(--muted); letter-spacing: .4px; }
+  .type-card:hover { border-color: #2c4263; transform: translateY(-1px); }
+  .type-card:hover svg { stroke: var(--text); }
+  .type-card.active {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 1px var(--cyan), 0 0 16px rgba(34, 211, 238, 0.28);
+    background: rgba(34, 211, 238, 0.06);
+  }
+  .type-card.active svg { stroke: var(--cyan); }
+  .type-card.active .lbl { color: var(--cyan); }
+  .type-card.filter .lbl::after { content: " ◦F"; color: var(--violet); }
+
+  /* ---------- form controls ---------- */
+  .field { margin-top: 12px; }
+  .field label {
+    display: block; font-size: 11px; letter-spacing: 1.2px;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 5px;
+  }
+  input[type="text"], input[type="number"], select {
+    width: 100%; padding: 9px 10px;
+    background: #0a111c; color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    font-family: var(--mono); font-size: 13.5px;
+    outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, select:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .chip-btn {
+    font-family: var(--mono); font-size: 11.5px;
+    background: #0b1320; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 10px; cursor: pointer; transition: all .15s;
+  }
+  .chip-btn:hover { color: var(--text); border-color: #2c4263; }
+  .chip-btn.active { color: #04121a; background: var(--cyan); border-color: var(--cyan); font-weight: 600; }
+
+  .toggle { display: flex; align-items: center; gap: 10px; margin-top: 14px; cursor: pointer; user-select: none; }
+  .toggle input { display: none; }
+  .track {
+    width: 40px; height: 22px; border-radius: 999px;
+    background: #16213a; border: 1px solid var(--border);
+    position: relative; transition: background .2s; flex: none;
+  }
+  .track::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--muted); transition: all .2s;
+  }
+  .toggle input:checked + .track { background: rgba(34, 211, 238, 0.25); border-color: var(--cyan); }
+  .toggle input:checked + .track::after { left: 20px; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .toggle .txt { font-size: 13px; }
+  .toggle .txt small { display: block; color: var(--muted); font-size: 11px; }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; padding: 12px; margin-top: 14px;
+    border: none; border-radius: 9px; cursor: pointer;
+    font-family: var(--mono); font-size: 14px; font-weight: 700; letter-spacing: 1.5px;
+    transition: filter .15s, transform .1s, box-shadow .15s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, #22d3ee, #2dd4bf);
+    color: #04121a;
+    box-shadow: 0 0 22px rgba(34, 211, 238, 0.35);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 0 30px rgba(34, 211, 238, 0.5); }
+  .btn-ghost {
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--border); font-weight: 600;
+    padding: 9px; font-size: 12.5px;
+  }
+  .btn-ghost:hover:not(:disabled) { color: var(--text); border-color: #2c4263; }
+
+  /* ---------- running status ---------- */
+  .run-status {
+    display: none; margin-top: 14px; padding: 12px;
+    border: 1px dashed var(--cyan); border-radius: 10px;
+    background: rgba(34, 211, 238, 0.06);
+    font-family: var(--mono); font-size: 12.5px;
+  }
+  .run-status.on { display: block; }
+  .run-head { display: flex; align-items: center; gap: 10px; color: var(--cyan); }
+  .spinner {
+    width: 14px; height: 14px; flex: none;
+    border: 2px solid rgba(34, 211, 238, 0.25);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .run-sub { color: var(--muted); margin-top: 7px; line-height: 1.5; font-size: 11.5px; }
+  .elapsed { color: var(--text); font-weight: 700; }
+
+  /* ---------- stats ---------- */
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  @media (max-width: 1000px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; overflow: hidden;
+  }
+  .stat .k { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+  .stat .v {
+    font-family: var(--mono); font-size: 24px; font-weight: 700; margin-top: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .stat .s { font-size: 11px; color: var(--muted); margin-top: 3px; font-family: var(--mono); }
+  .v.good { color: var(--green); text-shadow: 0 0 14px rgba(52, 211, 153, 0.4); }
+  .v.warn { color: var(--amber); }
+  .v.bad  { color: var(--red); }
+  .v.cyan { color: var(--cyan); }
+  .pill {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    border: 1px solid currentColor;
+  }
+  .pill.ok { color: var(--green); background: rgba(52, 211, 153, 0.1); }
+  .pill.warn { color: var(--amber); background: rgba(251, 191, 36, 0.1); }
+  .pill.bad { color: var(--red); background: rgba(248, 113, 113, 0.1); }
+  .pill.mute { color: var(--muted); background: rgba(124, 139, 166, 0.1); }
+
+  /* ---------- plots ---------- */
+  .plot-wrap { position: relative; }
+  canvas { display: block; width: 100%; }
+  #s11Plot { height: 300px; }
+  #convPlot { height: 150px; }
+  .plot-note { font-size: 11.5px; color: var(--muted); font-family: var(--mono); margin-top: 8px; }
+  .legend { display: flex; gap: 16px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .placeholder {
+    height: 260px; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-family: var(--mono); font-size: 13px; text-align: center;
+    border: 1px dashed var(--border); border-radius: 10px;
+  }
+
+  /* ---------- detail chips ---------- */
+  .detail-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .dchip {
+    font-family: var(--mono); font-size: 11.5px;
+    background: #0b1320; border: 1px solid var(--border);
+    border-radius: 7px; padding: 5px 9px; color: var(--text);
+  }
+  .dchip b { color: var(--muted); font-weight: 600; }
+
+  /* ---------- convergence table ---------- */
+  table.conv { width: 100%; border-collapse: collapse; margin-top: 10px; font-family: var(--mono); font-size: 12.5px; }
+  table.conv th {
+    text-align: left; color: var(--muted); font-weight: 600; font-size: 10.5px;
+    letter-spacing: 1px; text-transform: uppercase; padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.conv td { padding: 6px 8px; border-bottom: 1px solid rgba(29, 42, 63, 0.5); }
+  table.conv tr:last-child td { border-bottom: none; }
+  table.conv td.num { text-align: right; }
+  table.conv .best td { color: var(--green); }
+
+  /* ---------- library (designs + history) ---------- */
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tab {
+    flex: 1; text-align: center; padding: 7px;
+    font-family: var(--mono); font-size: 12px; letter-spacing: 1px;
+    background: #0b1320; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--muted); cursor: pointer; transition: all .15s;
+  }
+  .tab.active { color: var(--cyan); border-color: var(--cyan); background: rgba(34, 211, 238, 0.07); }
+  .list { display: flex; flex-direction: column; gap: 7px; max-height: 420px; overflow-y: auto; }
+  .item {
+    background: #0b1320; border: 1px solid var(--border); border-radius: 9px;
+    padding: 9px 11px; cursor: pointer; transition: border-color .15s;
+  }
+  .item:hover { border-color: #2c4263; }
+  .item.active { border-color: var(--cyan); }
+  .item .t { font-family: var(--mono); font-size: 12.5px; color: var(--text); word-break: break-all; }
+  .item .m { font-size: 11px; color: var(--muted); margin-top: 3px; font-family: var(--mono); }
+  .empty { color: var(--muted); font-size: 12.5px; text-align: center; padding: 18px 0; font-family: var(--mono); }
+  .mini-row { display: flex; gap: 8px; }
+  .mini-row input { min-width: 0; }
+
+  /* ---------- error banner / raw ---------- */
+  #errorBanner {
+    display: none; position: sticky; top: 64px; z-index: 30;
+    margin: 0 22px; padding: 12px 16px;
+    background: rgba(248, 113, 113, 0.12);
+    border: 1px solid var(--red); border-radius: 10px;
+    color: var(--red); font-family: var(--mono); font-size: 13px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  #errorBanner.on { display: block; }
+  details.raw { margin-top: 16px; }
+  details.raw summary {
+    cursor: pointer; color: var(--muted); font-family: var(--mono);
+    font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
+  }
+  details.raw pre {
+    background: #0a111c; border: 1px solid var(--border); border-radius: 9px;
+    padding: 12px; overflow: auto; max-height: 340px;
+    font-family: var(--mono); font-size: 11.5px; color: #9fb2cf;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .source-note { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 10px; }
+</style>
 </head>
 <body>
-  <h1>CircuitGen Build Interface</h1>
 
-  <div class="card">
-    <h2>1. Design Parameters (set before building)</h2>
-    <label for="dpName">Design Name</label>
-    <input id="dpName" type="text" value="patch_2p4ghz_fr4">
-    <label for="dpType">Antenna Type</label>
-    <select id="dpType">
-      <option value="patch">Patch</option>
-      <option value="monopole">Monopole</option>
-      <option value="dipole">Dipole</option>
-      <option value="bsfa">BSFA (Band-Stop Filter)</option>
-      <option value="slot">Slot</option>
-      <option value="loop">Loop</option>
-      <option value="horn">Horn</option>
-      <option value="lpda">LPDA</option>
-      <option value="helix">Helix</option>
-      <option value="vivaldi">Vivaldi</option>
-      <option value="patch_array">Patch Array</option>
-      <option value="lowpass">Lowpass Filter</option>
-      <option value="highpass">Highpass Filter</option>
-    </select>
-    <label for="dpFreq">Frequency (GHz)</label>
-    <input id="dpFreq" type="number" step="0.1" value="2.4">
-    <label for="dpSubstrate">Substrate</label>
-    <select id="dpSubstrate">
-      <option value="FR4">FR4 (er 4.4)</option>
-      <option value="Rogers5880">Rogers5880 (er 2.2)</option>
-      <option value="Rogers4350B">Rogers4350B (er 3.48)</option>
-    </select>
-    <label for="dpThickness">Thickness (mm)</label>
-    <input id="dpThickness" type="number" step="0.01" placeholder="substrate default">
-    <label for="dpFeed">Feed Type</label>
-    <select id="dpFeed">
-      <option value="edge_inset">Edge inset</option>
-      <option value="inset">Inset</option>
-    </select>
-    <button id="setParamsBtn">Set Design Parameters</button>
-    <button id="loadDesignsBtn" style="background:#555">Refresh Saved Designs</button>
-  </div>
+<header>
+  <div class="logo">CIRCUIT<span>GEN</span></div>
+  <div class="tagline">HFSS Antenna Studio</div>
+  <div class="spacer"></div>
+  <div class="health"><span class="dot" id="healthDot"></span><span id="healthTxt">checking…</span></div>
+</header>
 
-  <div class="card">
-    <h2>2. Build Antenna in HFSS</h2>
-    <label for="antType">Antenna Type</label>
-    <select id="antType">
-      <option value="patch">Patch</option>
-      <option value="monopole">Monopole</option>
-      <option value="dipole">Dipole</option>
-      <option value="yagi">Yagi</option>
-      <option value="bsfa">BSFA (Band-Stop Filter)</option>
-      <option value="slot">Slot</option>
-      <option value="loop">Loop</option>
-      <option value="horn">Horn</option>
-      <option value="lpda">LPDA</option>
-      <option value="helix">Helix</option>
-      <option value="vivaldi">Vivaldi</option>
-      <option value="patch_array">Patch Array</option>
-      <option value="lowpass">Lowpass Filter</option>
-      <option value="highpass">Highpass Filter</option>
-    </select>
-    <label for="antFreq">Frequency (GHz)</label>
-    <input id="antFreq" type="number" step="0.1" value="2.4">
-    <label for="antSubstrate">Substrate</label>
-    <input id="antSubstrate" type="text" value="FR4">
-    <label for="antThickness">Thickness (mm)</label>
-    <input id="antThickness" type="number" step="0.1" value="1.6">
-    <button id="buildAntBtn">Build Antenna</button>
-    <label for="designName">Build from saved design</label>
-    <select id="designName"></select>
-    <button id="buildFromDesignBtn" style="background:#555">Build Saved Design</button>
-  </div>
+<div id="errorBanner"></div>
 
-  <div class="card">
-    <h2>Result</h2>
-    <pre id="result">{}</pre>
-  </div>
+<div class="layout">
 
-  <script>
-    const resultEl = document.getElementById('result');
+  <!-- ======================= CONFIG ======================= -->
+  <aside>
+    <div class="panel">
+      <h2>Antenna Type</h2>
+      <div class="type-grid" id="typeGrid"></div>
 
-    async function post(path, body) {
-      const r = await fetch(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+      <div class="field">
+        <label for="freq">Target Frequency (GHz)</label>
+        <input id="freq" type="number" step="0.005" value="2.4">
+        <div class="chips" id="freqChips"></div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="substrate">Substrate</label>
+          <select id="substrate">
+            <option value="FR4">FR4 (εr 4.4)</option>
+            <option value="Rogers5880">Rogers 5880 (εr 2.2)</option>
+            <option value="Rogers4350B">Rogers 4350B (εr 3.48)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="thickness">Thickness (mm)</label>
+          <input id="thickness" type="number" step="0.1" value="1.6">
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="target">Target S11 (dB)</label>
+          <input id="target" type="number" step="1" value="-10">
+        </div>
+        <div class="field">
+          <label for="span">Sweep Span (±GHz)</label>
+          <input id="span" type="number" step="0.1" value="0.5">
+        </div>
+      </div>
+
+      <label class="toggle">
+        <input type="checkbox" id="optimize" checked>
+        <span class="track"></span>
+        <span class="txt">Auto-tune optimization
+          <small>iteratively rescales geometry until S11 meets target</small>
+        </span>
+      </label>
+
+      <button class="btn btn-primary" id="runBtn">▶ &nbsp;BUILD &amp; SIMULATE</button>
+      <button class="btn btn-ghost" id="buildOnlyBtn">Build geometry only (no solve)</button>
+
+      <div class="run-status" id="runStatus">
+        <div class="run-head"><span class="spinner"></span><span id="runPhase">Starting…</span><span class="spacer"></span><span class="elapsed" id="runElapsed">00:00</span></div>
+        <div class="run-sub" id="runSub">HFSS is building the model and solving — typical runs take 1–5 minutes, optimization up to ~20.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Design Library</h2>
+      <div class="tabs">
+        <div class="tab active" data-tab="designs">Saved designs</div>
+        <div class="tab" data-tab="history">Run history</div>
+      </div>
+
+      <div id="tab-designs">
+        <div class="list" id="designList"><div class="empty">loading…</div></div>
+        <div class="mini-row" style="margin-top:10px">
+          <input id="designName" type="text" placeholder="new design name">
+          <button class="btn btn-ghost" id="saveDesignBtn" style="width:auto;margin-top:0;padding:9px 12px">Save</button>
+        </div>
+        <div class="plot-note">Saves the current type / frequency / substrate as a named design.</div>
+      </div>
+
+      <div id="tab-history" style="display:none">
+        <div class="list" id="historyList"><div class="empty">loading…</div></div>
+        <button class="btn btn-ghost" id="refreshHistoryBtn">↻ Refresh history</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ======================= RESULTS ======================= -->
+  <section>
+    <div class="stats">
+      <div class="stat"><div class="k">S11 @ target</div><div class="v" id="statS11">—</div><div class="s" id="statS11s">no run yet</div></div>
+      <div class="stat"><div class="k">Resonance</div><div class="v" id="statRes">—</div><div class="s" id="statRess"></div></div>
+      <div class="stat"><div class="k">Status</div><div class="v" id="statStatus" style="font-size:16px;padding-top:5px">—</div><div class="s" id="statStatuss"></div></div>
+      <div class="stat"><div class="k">Iterations</div><div class="v cyan" id="statIters">—</div><div class="s" id="statIterss"></div></div>
+      <div class="stat"><div class="k">Elapsed</div><div class="v" id="statTime">—</div><div class="s" id="statTimes"></div></div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h2>S11 Return Loss</h2>
+      <div class="legend">
+        <span><i style="background:var(--cyan);box-shadow:0 0 8px var(--cyan)"></i>S11 (dB)</span>
+        <span><i style="background:var(--amber)"></i>target</span>
+        <span><i style="background:var(--violet)"></i>resonance</span>
+      </div>
+      <div class="plot-wrap" id="s11Wrap">
+        <div class="placeholder" id="s11Placeholder">run a simulation to see the S11 trace</div>
+        <canvas id="s11Plot" style="display:none"></canvas>
+      </div>
+      <div class="plot-note" id="s11Note"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Optimization Convergence</h2>
+      <div id="convWrap">
+        <div class="placeholder" style="height:120px" id="convPlaceholder">no optimization data yet</div>
+        <canvas id="convPlot" style="display:none"></canvas>
+        <div id="convTableWrap" style="display:none">
+          <table class="conv" id="convTable"></table>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Model Details</h2>
+      <div class="detail-chips" id="detailChips"><span class="empty" style="padding:0">no build data yet</span></div>
+    </div>
+
+    <details class="raw">
+      <summary>Raw JSON</summary>
+      <pre id="rawJson">{}</pre>
+    </details>
+  </section>
+
+  <!-- ======================= SIDE ======================= -->
+  <aside class="library">
+    <div class="panel">
+      <h2>Quick Guide</h2>
+      <div class="plot-note" style="line-height:1.8;margin-top:0">
+        1 · pick an antenna type<br>
+        2 · set the target frequency<br>
+        3 · press <b style="color:var(--cyan)">BUILD &amp; SIMULATE</b><br><br>
+        With auto-tune on, the geometry is re-scaled each iteration
+        by the ratio <span style="font-family:var(--mono);color:var(--text)">f<sub>res</sub>/f<sub>target</sub></span>
+        until S11 meets the target — works at any frequency.
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Coverage</h2>
+      <div class="plot-note" style="line-height:1.8;margin-top:0">
+        11 antenna types auto-tune: patch · monopole · dipole · yagi · loop · slot · horn · lpda · helix · vivaldi · patch array<br><br>
+        Filters (lowpass / highpass / band-stop) build &amp; sweep but are not tuned.
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+"use strict";
+
+/* ================= helpers ================= */
+const $ = (id) => document.getElementById(id);
+
+async function post(path, body) {
+  const r = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const text = await r.text();
+  try {
+    const data = JSON.parse(text);
+    if (!r.ok && !data.error) data.error = "HTTP " + r.status;
+    return data;
+  } catch (e) {
+    return { error: "HTTP " + r.status, detail: text.slice(0, 500) };
+  }
+}
+
+const fmtDb = (v) => (v === null || v === undefined || isNaN(v)) ? "—" : (v > 0 ? "+" : "") + v.toFixed(1);
+const fmtGHz = (hz) => (hz === null || hz === undefined || isNaN(hz)) ? "—" : (hz / 1e9).toFixed(3);
+const fmtTime = (s) => {
+  s = Math.max(0, Math.round(s));
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+};
+
+/* ================= antenna type cards ================= */
+const ICONS = {
+  patch:        '<rect x="4" y="6" width="15" height="11" rx="1"/><line x1="19" y1="11.5" x2="23" y2="11.5"/>',
+  monopole:     '<line x1="4" y1="18" x2="20" y2="18"/><line x1="12" y1="18" x2="12" y2="4"/>',
+  dipole:       '<line x1="3" y1="12" x2="10.5" y2="12"/><line x1="13.5" y1="12" x2="21" y2="12"/><line x1="10.5" y1="12" x2="13.5" y2="12" stroke-width="3"/>',
+  yagi:         '<line x1="3" y1="12" x2="21" y2="12"/><line x1="5" y1="5" x2="5" y2="19"/><line x1="10" y1="7" x2="10" y2="17"/><line x1="15" y1="8.5" x2="15" y2="15.5"/><line x1="19.5" y1="9.5" x2="19.5" y2="14.5"/>',
+  loop:         '<path d="M9.4 18.6 A7 7 0 1 1 14.6 18.6"/><line x1="9.4" y1="18.6" x2="9.4" y2="21.5"/><line x1="14.6" y1="18.6" x2="14.6" y2="21.5"/>',
+  slot:         '<rect x="3" y="6" width="18" height="12" rx="1"/><line x1="8" y1="12" x2="16" y2="12" stroke-width="3"/>',
+  horn:         '<path d="M4 8 L4 16 L18 21 L18 3 Z"/><line x1="2" y1="12" x2="4" y2="12"/>',
+  lpda:         '<line x1="12" y1="3" x2="12" y2="21"/><line x1="5" y1="6" x2="19" y2="6"/><line x1="6.5" y1="11" x2="17.5" y2="11"/><line x1="8" y1="16" x2="16" y2="16"/><line x1="9.5" y1="20" x2="14.5" y2="20"/>',
+  helix:        '<path d="M7 6 C7 9.5 17 9.5 17 6"/><path d="M7 10 C7 13.5 17 13.5 17 10"/><path d="M7 14 C7 17.5 17 17.5 17 14"/><path d="M7 18 C7 21.5 17 21.5 17 18"/>',
+  vivaldi:      '<path d="M5 5 C13 7 17 9.5 20 11.5"/><path d="M5 19 C13 17 17 14.5 20 12.5"/><line x1="5" y1="5" x2="5" y2="19"/>',
+  patch_array:  '<rect x="3.5" y="4" width="7.5" height="7" rx="0.5"/><rect x="13" y="4" width="7.5" height="7" rx="0.5"/><rect x="3.5" y="13" width="7.5" height="7" rx="0.5"/><rect x="13" y="13" width="7.5" height="7" rx="0.5"/>',
+  lowpass:      '<path d="M3 7 C8 7 8 17 13 17 L21 17"/>',
+  highpass:     '<path d="M3 17 C8 17 8 7 13 7 L21 7"/>',
+  bsfa:         '<path d="M3 12 L8 12 L10 5 L14 19 L16 12 L21 12"/>',
+};
+const LABELS = {
+  patch: "Patch", monopole: "Monopole", dipole: "Dipole", yagi: "Yagi",
+  loop: "Loop", slot: "Slot", horn: "Horn", lpda: "LPDA", helix: "Helix",
+  vivaldi: "Vivaldi", patch_array: "Patch array",
+  lowpass: "Lowpass", highpass: "Highpass", bsfa: "Band-stop",
+};
+const FILTERS = ["lowpass", "highpass", "bsfa"];
+const TYPES = Object.keys(ICONS);
+
+const state = { type: "patch" };
+
+function renderTypeGrid() {
+  const grid = $("typeGrid");
+  grid.innerHTML = "";
+  TYPES.forEach((t) => {
+    const el = document.createElement("div");
+    el.className = "type-card" + (FILTERS.includes(t) ? " filter" : "") + (t === state.type ? " active" : "");
+    el.innerHTML = '<svg viewBox="0 0 24 24">' + ICONS[t] + '</svg><span class="lbl">' + LABELS[t] + "</span>";
+    el.addEventListener("click", () => {
+      state.type = t;
+      document.querySelectorAll(".type-card").forEach((c) => c.classList.remove("active"));
+      el.classList.add("active");
+    });
+    grid.appendChild(el);
+  });
+}
+
+/* ================= frequency chips ================= */
+const FREQ_PRESETS = [0.915, 1.8, 2.4, 3.5, 5.8, 10];
+function renderFreqChips() {
+  const wrap = $("freqChips");
+  wrap.innerHTML = "";
+  FREQ_PRESETS.forEach((f) => {
+    const b = document.createElement("button");
+    b.className = "chip-btn";
+    b.textContent = f + " GHz";
+    b.addEventListener("click", () => {
+      $("freq").value = f;
+      markFreqChip();
+    });
+    wrap.appendChild(b);
+  });
+  markFreqChip();
+}
+function markFreqChip() {
+  const v = parseFloat($("freq").value);
+  document.querySelectorAll("#freqChips .chip-btn").forEach((b) => {
+    b.classList.toggle("active", parseFloat(b.textContent) === v);
+  });
+}
+$("freq").addEventListener("change", markFreqChip);
+
+/* ================= running state ================= */
+let runTimer = null;
+let runStart = 0;
+
+function setRunning(on, phase) {
+  $("runBtn").disabled = on;
+  $("buildOnlyBtn").disabled = on;
+  $("runStatus").classList.toggle("on", on);
+  if (on) {
+    $("runPhase").textContent = phase || "Solving in HFSS…";
+    runStart = Date.now();
+    $("runElapsed").textContent = "00:00";
+    runTimer = setInterval(() => {
+      $("runElapsed").textContent = fmtTime((Date.now() - runStart) / 1000);
+    }, 500);
+  } else if (runTimer) {
+    clearInterval(runTimer);
+    runTimer = null;
+  }
+}
+
+function showError(msg) {
+  const b = $("errorBanner");
+  if (!msg) { b.classList.remove("on"); b.textContent = ""; return; }
+  b.textContent = "⚠ " + msg;
+  b.classList.add("on");
+  setTimeout(() => b.classList.remove("on"), 15000);
+}
+
+/* ================= run ================= */
+async function runSimulate() {
+  showError(null);
+  const body = {
+    antenna_type: state.type,
+    frequency_ghz: parseFloat($("freq").value) || 2.4,
+    substrate: $("substrate").value,
+    thickness_mm: parseFloat($("thickness").value) || 1.6,
+    span_ghz: parseFloat($("span").value) || 0.5,
+    target_s11_db: parseFloat($("target").value),
+    optimize: $("optimize").checked,
+    include_traces: true,
+  };
+  if (isNaN(body.target_s11_db)) body.target_s11_db = -10;
+
+  setRunning(true, $("optimize").checked
+    ? "Building + solving + auto-tuning…"
+    : "Building + solving in HFSS…");
+  $("s11Note").textContent = "";
+  const t0 = Date.now();
+  const data = await post("/hfss/simulate", body);
+  const elapsed = (Date.now() - t0) / 1000;
+  setRunning(false);
+
+  if (data.error) {
+    showError(data.error + (data.detail ? "\n" + data.detail : ""));
+    setStatus("error", "bad", data.error.slice(0, 60));
+    return;
+  }
+  renderResult(data, { elapsed_s: elapsed, source: "live run" });
+}
+
+async function buildOnly() {
+  showError(null);
+  setRunning(true, "Building geometry (no solve)…");
+  const data = await post("/hfss/build", {
+    antenna_type: state.type,
+    frequency_ghz: parseFloat($("freq").value) || 2.4,
+    substrate: $("substrate").value,
+    thickness_mm: parseFloat($("thickness").value) || 1.6,
+  });
+  setRunning(false);
+  if (data.error) { showError(data.error); return; }
+  renderResult(data, { elapsed_s: null, source: "build only" });
+}
+
+$("runBtn").addEventListener("click", runSimulate);
+$("buildOnlyBtn").addEventListener("click", buildOnly);
+
+/* ================= rendering ================= */
+function setStatus(text, cls, sub) {
+  const el = $("statStatus");
+  el.innerHTML = '<span class="pill ' + cls + '">' + text + "</span>";
+  $("statStatuss").textContent = sub || "";
+}
+
+function statValue(id, text, cls) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = "v" + (cls ? " " + cls : "");
+}
+
+function renderResult(raw, meta) {
+  meta = meta || {};
+  let r = raw;
+  // history artifacts wrap the API response: {antenna_type, elapsed_s, response}
+  if (raw && raw.response && typeof raw.response === "object") {
+    r = raw.response;
+    if (meta.elapsed_s === undefined || meta.elapsed_s === null) meta.elapsed_s = raw.elapsed_s;
+    if (!meta.source) meta.source = meta.file || "history";
+  }
+
+  const sim = (r && r.simulation) || {};
+  const summary = sim.summary || {};
+  const s11 = summary.S11 || {};
+  const opt = r.optimization || null;
+  const targetDb = parseFloat($("target").value);
+  const freqGhz = parseFloat((r && r.frequency_ghz) || $("freq").value) || 2.4;
+  const targetHz = freqGhz * 1e9;
+
+  // ---- S11 at target ----
+  const v = s11.value_db;
+  if (v === null || v === undefined) {
+    statValue("statS11", "—");
+    $("statS11s").textContent = sim.solved ? "no summary" : "not solved";
+  } else {
+    const cls = v <= targetDb ? "good" : (v <= targetDb + 6 ? "warn" : "bad");
+    statValue("statS11", fmtDb(v), cls);
+    $("statS11s").textContent = "target " + targetDb + " dB @ " + freqGhz + " GHz";
+  }
+
+  // ---- resonance ----
+  const res = sim.resonance_hz;
+  if (res) {
+    const detune = ((res - targetHz) / targetHz) * 100;
+    const ok = Math.abs(detune) <= 2;
+    statValue("statRes", fmtGHz(res), ok ? "good" : "warn");
+    $("statRess").textContent = (detune >= 0 ? "+" : "") + detune.toFixed(1) + "% off target";
+  } else {
+    statValue("statRes", "—");
+    $("statRess").textContent = "";
+  }
+
+  // ---- status ----
+  if (opt && opt.status === "optimized") {
+    setStatus(opt.converged ? "CONVERGED" : "MAX ITERATIONS",
+              opt.converged ? "ok" : "warn",
+              "strategy: " + (opt.strategy || "?"));
+  } else if (opt && opt.status === "skipped") {
+    setStatus("SKIPPED", "mute", opt.reason || "");
+  } else if (sim.solved) {
+    setStatus("SOLVED", "ok", opt ? "" : "optimization off");
+  } else {
+    setStatus("NOT SOLVED", "mute", sim.status || "");
+  }
+
+  // ---- iterations ----
+  const iters = (opt && opt.iterations) || [];
+  if (iters.length) {
+    statValue("statIters", String(iters.length), "cyan");
+    $("statIterss").textContent = iters.length > 1
+      ? fmtDb(iters[0].s11_db) + " → " + fmtDb(iters[iters.length - 1].s11_db) + " dB"
+      : "single pass";
+  } else {
+    statValue("statIters", "—");
+    $("statIterss").textContent = "";
+  }
+
+  // ---- elapsed ----
+  if (meta.elapsed_s !== undefined && meta.elapsed_s !== null && !isNaN(meta.elapsed_s)) {
+    statValue("statTime", fmtTime(meta.elapsed_s), "");
+    $("statTimes").textContent = meta.source || "";
+  } else {
+    statValue("statTime", "—");
+    $("statTimes").textContent = meta.source || "";
+  }
+
+  // ---- S11 plot ----
+  drawS11Plot(sim.s_parameters, targetDb, res);
+
+  // ---- convergence ----
+  drawConvergence(iters, targetDb);
+
+  // ---- detail chips ----
+  renderChips(r);
+
+  // ---- raw ----
+  $("rawJson").textContent = JSON.stringify(raw, null, 2);
+}
+
+function renderChips(r) {
+  const wrap = $("detailChips");
+  wrap.innerHTML = "";
+  const add = (k, val) => {
+    const c = document.createElement("span");
+    c.className = "dchip";
+    c.innerHTML = "<b>" + k + "</b> " + val;
+    wrap.appendChild(c);
+  };
+  // /hfss/simulate wraps it under .build; /hfss/build returns it directly
+  const build = (r && r.build) || (r && r.objects ? r : {});
+  const sim = (r && r.simulation) || {};
+
+  Object.keys(build).forEach((k) => {
+    const val = build[k];
+    if (k === "objects" || k === "boundaries") {
+      if (Array.isArray(val) && val.length) add(k, val.length + " → " + val.join(", "));
+    } else if (Array.isArray(val)) {
+      if (val.length) add(k, val.join(", "));
+    } else if (val !== null && typeof val === "object") {
+      // skip nested blobs (ports etc.) - shown implicitly
+    } else if (val !== undefined) {
+      add(k, val);
+    }
+  });
+
+  if (sim.setup) add("setup", sim.setup);
+  if (sim.sweep) add("sweep", sim.sweep);
+  if (sim.port && sim.port.impedance) add("port", sim.port.impedance + " Ω");
+
+  if (!wrap.children.length) {
+    wrap.innerHTML = '<span class="empty" style="padding:0">no build data</span>';
+  }
+}
+
+/* ================= plots ================= */
+function setupCanvas(canvas, cssHeight) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.parentElement.clientWidth;
+  canvas.width = Math.max(10, Math.round(w * dpr));
+  canvas.height = Math.max(10, Math.round(cssHeight * dpr));
+  canvas.style.height = cssHeight + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h: cssHeight };
+}
+
+function niceStep(range, targetTicks) {
+  const raw = range / targetTicks;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const step = norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10;
+  return step * mag;
+}
+
+function drawS11Plot(sParams, targetDb, resonanceHz) {
+  const trace = sParams && sParams.S11;
+  const canvas = $("s11Plot");
+  const ph = $("s11Placeholder");
+
+  if (!trace || !trace.frequencies_hz || !trace.frequencies_hz.length ||
+      !trace.db || !trace.db.length) {
+    canvas.style.display = "none";
+    ph.style.display = "flex";
+    ph.textContent = "no S11 trace in this response — run a live simulation to plot it";
+    $("s11Note").textContent = "";
+    return;
+  }
+  ph.style.display = "none";
+  canvas.style.display = "block";
+
+  const { ctx, w, h } = setupCanvas(canvas, 300);
+  const m = { l: 52, r: 16, t: 14, b: 34 };
+  const pw = w - m.l - m.r, ph2 = h - m.t - m.b;
+
+  const freqs = trace.frequencies_hz.map((f) => f / 1e9);
+  const db = trace.db;
+  const fMin = Math.min(...freqs), fMax = Math.max(...freqs);
+  const finite = db.filter((v) => v !== null && !isNaN(v));
+  let dMin = Math.min(...finite), dMax = Math.max(...finite);
+  dMin = Math.min(dMin, targetDb - 5, -20);
+  dMax = Math.max(dMax, 0);
+  const pad = (dMax - dMin) * 0.08;
+  dMin -= pad; dMax += pad;
+
+  const X = (f) => m.l + ((f - fMin) / (fMax - fMin || 1)) * pw;
+  const Y = (d) => m.t + ((dMax - d) / (dMax - dMin || 1)) * ph2;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // grid + axes
+  ctx.font = "11px Consolas, monospace";
+  ctx.textBaseline = "middle";
+  const dbStep = niceStep(dMax - dMin, 6);
+  for (let d = Math.ceil(dMin / dbStep) * dbStep; d <= dMax; d += dbStep) {
+    const y = Y(d);
+    ctx.strokeStyle = "rgba(29,42,63,0.7)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(w - m.r, y); ctx.stroke();
+    ctx.fillStyle = "#7c8ba6";
+    ctx.textAlign = "right";
+    ctx.fillText(d.toFixed(0), m.l - 8, y);
+  }
+  const fStep = niceStep(fMax - fMin, 7);
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let f = Math.ceil(fMin / fStep) * fStep; f <= fMax + 1e-9; f += fStep) {
+    const x = X(f);
+    ctx.strokeStyle = "rgba(29,42,63,0.7)";
+    ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, h - m.b); ctx.stroke();
+    ctx.fillStyle = "#7c8ba6";
+    ctx.fillText(f.toFixed(fStep < 1 ? 2 : 1), x, h - m.b + 8);
+  }
+  ctx.fillStyle = "#7c8ba6";
+  ctx.textAlign = "center";
+  ctx.fillText("Frequency (GHz)", m.l + pw / 2, h - 14);
+  ctx.save();
+  ctx.translate(13, m.t + ph2 / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText("S11 (dB)", 0, 0);
+  ctx.restore();
+
+  // target line
+  if (targetDb >= dMin && targetDb <= dMax) {
+    const y = Y(targetDb);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(w - m.r, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#fbbf24";
+    ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    ctx.fillText("target " + targetDb + " dB", m.l + 6, y - 4);
+  }
+
+  // resonance marker
+  if (resonanceHz) {
+    const rf = resonanceHz / 1e9;
+    if (rf >= fMin && rf <= fMax) {
+      const x = X(rf);
+      ctx.strokeStyle = "#a78bfa";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, h - m.b); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#a78bfa";
+      ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("f_res " + rf.toFixed(3), x + 5, m.t + 2);
+    }
+  }
+
+  // trace area fill
+  ctx.beginPath();
+  let started = false;
+  for (let i = 0; i < freqs.length; i++) {
+    if (db[i] === null || isNaN(db[i])) continue;
+    const x = X(freqs[i]), y = Y(db[i]);
+    if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+  }
+  if (started) {
+    const lastX = X(freqs[freqs.length - 1]);
+    ctx.lineTo(lastX, Y(dMin));
+    ctx.lineTo(X(freqs[0]), Y(dMin));
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, m.t, 0, h - m.b);
+    grad.addColorStop(0, "rgba(34,211,238,0.22)");
+    grad.addColorStop(1, "rgba(34,211,238,0.02)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  // trace line with glow
+  ctx.beginPath();
+  started = false;
+  for (let i = 0; i < freqs.length; i++) {
+    if (db[i] === null || isNaN(db[i])) continue;
+    const x = X(freqs[i]), y = Y(db[i]);
+    if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = "#22d3ee";
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = "rgba(34,211,238,0.8)";
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // marker dot at deepest dip
+  let dipIdx = -1, dipVal = Infinity;
+  for (let i = 0; i < db.length; i++) {
+    if (db[i] !== null && !isNaN(db[i]) && db[i] < dipVal) { dipVal = db[i]; dipIdx = i; }
+  }
+  if (dipIdx >= 0) {
+    const x = X(freqs[dipIdx]), y = Y(dipVal);
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#04121a"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#22d3ee"; ctx.stroke();
+    ctx.fillStyle = "#22d3ee";
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText(dipVal.toFixed(1) + " dB @ " + freqs[dipIdx].toFixed(3), x, y - 8);
+  }
+
+  $("s11Note").textContent =
+    freqs.length + " points · " + fMin.toFixed(3) + "–" + fMax.toFixed(3) + " GHz";
+}
+
+function drawConvergence(iters, targetDb) {
+  const canvas = $("convPlot");
+  const ph = $("convPlaceholder");
+  const tableWrap = $("convTableWrap");
+
+  if (!iters || iters.length < 2) {
+    canvas.style.display = "none";
+    ph.style.display = "flex";
+    ph.textContent = iters && iters.length === 1
+      ? "single solve — no iterative tuning"
+      : "no optimization data yet";
+    tableWrap.style.display = iters && iters.length ? "block" : "none";
+    if (iters && iters.length) renderConvTable(iters);
+    return;
+  }
+  ph.style.display = "none";
+  canvas.style.display = "block";
+  tableWrap.style.display = "block";
+  renderConvTable(iters);
+
+  const { ctx, w, h } = setupCanvas(canvas, 150);
+  const m = { l: 52, r: 20, t: 14, b: 26 };
+  const pw = w - m.l - m.r, ph2 = h - m.t - m.b;
+
+  const vals = iters.map((i) => i.s11_db).filter((v) => v !== null && v !== undefined);
+  const dips = iters.map((i) => i.dip_db).filter((v) => v !== null && v !== undefined);
+  let dMin = Math.min(...vals, ...dips, targetDb) - 3;
+  let dMax = Math.max(...vals, ...dips, 0) + 2;
+  const n = iters.length;
+
+  const X = (i) => m.l + (n === 1 ? pw / 2 : (i / (n - 1)) * pw);
+  const Y = (d) => m.t + ((dMax - d) / (dMax - dMin || 1)) * ph2;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = "11px Consolas, monospace";
+
+  // grid
+  const step = niceStep(dMax - dMin, 4);
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let d = Math.ceil(dMin / step) * step; d <= dMax; d += step) {
+    const y = Y(d);
+    ctx.strokeStyle = "rgba(29,42,63,0.7)";
+    ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(w - m.r, y); ctx.stroke();
+    ctx.fillStyle = "#7c8ba6";
+    ctx.fillText(d.toFixed(0), m.l - 8, y);
+  }
+
+  // target line
+  const ty = Y(targetDb);
+  ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.3;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.moveTo(m.l, ty); ctx.lineTo(w - m.r, ty); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // dip depth (faint)
+  if (dips.length > 1) {
+    ctx.strokeStyle = "rgba(167,139,250,0.55)";
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    iters.forEach((it, i) => {
+      if (it.dip_db === null || it.dip_db === undefined) return;
+      const x = X(i), y = Y(it.dip_db);
+      i === 0 || iters[i - 1].dip_db === null ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // s11 line
+  ctx.strokeStyle = "#22d3ee";
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = "rgba(34,211,238,0.8)";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  iters.forEach((it, i) => {
+    if (it.s11_db === null || it.s11_db === undefined) return;
+    const x = X(i), y = Y(it.s11_db);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // points + x labels
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  iters.forEach((it, i) => {
+    if (it.s11_db === null || it.s11_db === undefined) return;
+    const x = X(i), y = Y(it.s11_db);
+    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#04121a"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#22d3ee"; ctx.stroke();
+    ctx.fillStyle = "#7c8ba6";
+    ctx.fillText("#" + i, x, h - m.b + 7);
+  });
+}
+
+function renderConvTable(iters) {
+  const t = $("convTable");
+  const bestIdx = iters.reduce((best, it, i) =>
+    (it.s11_db !== null && it.s11_db !== undefined &&
+     (best < 0 || it.s11_db < iters[best].s11_db)) ? i : best, -1);
+  let html = "<tr><th>#</th><th style='text-align:right'>S11 (dB)</th><th style='text-align:right'>Resonance (GHz)</th><th style='text-align:right'>Deepest dip (dB)</th></tr>";
+  iters.forEach((it, i) => {
+    html += '<tr' + (i === bestIdx ? ' class="best"' : "") + ">" +
+      "<td>" + i + "</td>" +
+      '<td class="num">' + fmtDb(it.s11_db) + "</td>" +
+      '<td class="num">' + (it.resonance_hz ? (it.resonance_hz / 1e9).toFixed(3) : "—") + "</td>" +
+      '<td class="num">' + (it.dip_db != null ? fmtDb(it.dip_db) : "—") + "</td>" +
+      "</tr>";
+  });
+  t.innerHTML = html;
+}
+
+window.addEventListener("resize", () => {
+  // redraw whatever is currently in the raw view
+  const raw = $("rawJson").textContent;
+  if (raw && raw !== "{}") {
+    try { replot(JSON.parse(raw)); } catch (e) { /* ignore */ }
+  }
+});
+
+function replot(raw) {
+  let r = raw;
+  if (raw && raw.response && typeof raw.response === "object") r = raw.response;
+  const sim = (r && r.simulation) || {};
+  const opt = r.optimization || null;
+  const targetDb = parseFloat($("target").value);
+  drawS11Plot(sim.s_parameters, targetDb, sim.resonance_hz);
+  drawConvergence((opt && opt.iterations) || [], targetDb);
+}
+
+/* ================= library: designs ================= */
+async function loadDesigns() {
+  const wrap = $("designList");
+  try {
+    const r = await fetch("/design/params");
+    const data = await r.json();
+    const designs = data.designs || [];
+    if (!designs.length) {
+      wrap.innerHTML = '<div class="empty">no saved designs yet</div>';
+      return;
+    }
+    wrap.innerHTML = "";
+    designs.forEach((d) => {
+      const el = document.createElement("div");
+      el.className = "item";
+      el.innerHTML = '<div class="t">' + d.name + '</div><div class="m">' +
+        (d.antenna_type || "?") + " · " + (d.frequency_ghz || "?") + " GHz" +
+        (d.substrate ? " · " + d.substrate : "") + "</div>";
+      el.addEventListener("click", async () => {
+        showError(null);
+        setRunning(true, "Building saved design: " + d.name + " …");
+        const res = await post("/design/build", { name: d.name });
+        setRunning(false);
+        if (res.error) { showError(res.error); return; }
+        renderResult(res, { elapsed_s: null, source: "design: " + d.name });
       });
-      const text = await r.text();
-      try {
-        const data = JSON.parse(text);
-        if (!r.ok && !data.error) data.error = `HTTP ${r.status}`;
-        return data;
-      } catch (e) {
-        // server returned non-JSON (e.g. a plain 500) - surface it as-is
-        return { error: `HTTP ${r.status}`, detail: text.slice(0, 500) };
-      }
+      wrap.appendChild(el);
+    });
+  } catch (e) {
+    wrap.innerHTML = '<div class="empty">failed to load designs</div>';
+  }
+}
+
+$("saveDesignBtn").addEventListener("click", async () => {
+  const name = $("designName").value.trim();
+  if (!name) { showError("enter a design name first"); return; }
+  const body = {
+    name: name,
+    antenna_type: state.type,
+    frequency_ghz: parseFloat($("freq").value) || 2.4,
+    substrate: $("substrate").value,
+    feed_type: "edge_inset",
+  };
+  const th = parseFloat($("thickness").value);
+  if (!isNaN(th)) body.thickness_mm = th;
+  const res = await post("/design/params", body);
+  if (res.error) { showError(res.error); return; }
+  $("designName").value = "";
+  await loadDesigns();
+});
+
+/* ================= library: history ================= */
+async function loadHistory() {
+  const wrap = $("historyList");
+  try {
+    const r = await fetch("/hfss/results");
+    const data = await r.json();
+    const files = data.results || [];
+    if (!files.length) {
+      wrap.innerHTML = '<div class="empty">no saved runs yet</div>';
+      return;
     }
+    wrap.innerHTML = "";
+    files.forEach((f) => {
+      const el = document.createElement("div");
+      el.className = "item";
+      const when = new Date(f.modified * 1000);
+      el.innerHTML = '<div class="t">' + f.name + "</div>" +
+        '<div class="m">' + (f.group && f.group !== "." ? f.group + " · " : "") +
+        (f.size > 1024 ? (f.size / 1024).toFixed(1) + " KB" : f.size + " B") +
+        " · " + when.toLocaleDateString() + " " + when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
+        "</div>";
+      el.addEventListener("click", async () => {
+        document.querySelectorAll("#historyList .item").forEach((c) => c.classList.remove("active"));
+        el.classList.add("active");
+        try {
+          const rr = await fetch("/hfss/results/" + f.path);
+          const payload = await rr.json();
+          if (payload.error) { showError(payload.error); return; }
+          showError(null);
+          renderResult(payload, { file: f.path });
+        } catch (e) {
+          showError("failed to load " + f.path);
+        }
+      });
+      wrap.appendChild(el);
+    });
+  } catch (e) {
+    wrap.innerHTML = '<div class="empty">failed to load history</div>';
+  }
+}
+$("refreshHistoryBtn").addEventListener("click", loadHistory);
 
-    async function loadDesigns() {
-      try {
-        const r = await fetch('/design/params');
-        const data = await r.json();
-        const select = document.getElementById('designName');
-        select.innerHTML = '';
-        (data.designs || []).forEach(d => {
-          const opt = document.createElement('option');
-          opt.value = d.name;
-          opt.textContent = `${d.name} (${d.antenna_type}, ${d.frequency_ghz} GHz, ${d.substrate})`;
-          select.appendChild(opt);
-        });
-      } catch (e) {
-        console.error(e);
-      }
+/* ================= tabs ================= */
+document.querySelectorAll(".tab").forEach((t) => {
+  t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+    t.classList.add("active");
+    const isDesigns = t.dataset.tab === "designs";
+    $("tab-designs").style.display = isDesigns ? "block" : "none";
+    $("tab-history").style.display = isDesigns ? "none" : "block";
+    if (!isDesigns) loadHistory();
+  });
+});
+
+/* ================= health ================= */
+async function pollHealth() {
+  try {
+    const r = await fetch("/health");
+    const d = await r.json();
+    const ok = d.status === "ok";
+    $("healthDot").classList.toggle("ok", ok);
+    $("healthTxt").textContent = ok ? "HFSS API online" : "API degraded";
+  } catch (e) {
+    $("healthDot").classList.remove("ok");
+    $("healthTxt").textContent = "API offline";
+  }
+}
+
+/* ================= init ================= */
+renderTypeGrid();
+renderFreqChips();
+loadDesigns();
+loadHistory();
+pollHealth();
+setInterval(pollHealth, 15000);
+
+// open the most recent saved run for a populated first view
+(async () => {
+  try {
+    const r = await fetch("/hfss/results");
+    const data = await r.json();
+    const files = data.results || [];
+    if (files.length) {
+      const rr = await fetch("/hfss/results/" + files[0].path);
+      const payload = await rr.json();
+      if (!payload.error) renderResult(payload, { file: files[0].path });
     }
-
-    loadDesigns();
-
-    document.getElementById('setParamsBtn').addEventListener('click', async () => {
-      const payload = {
-        name: document.getElementById('dpName').value,
-        antenna_type: document.getElementById('dpType').value,
-        frequency_ghz: parseFloat(document.getElementById('dpFreq').value) || 2.4,
-        substrate: document.getElementById('dpSubstrate').value,
-        feed_type: document.getElementById('dpFeed').value,
-      };
-      const thickness = parseFloat(document.getElementById('dpThickness').value);
-      if (!isNaN(thickness)) payload.thickness_mm = thickness;
-
-      resultEl.textContent = 'Deriving design parameters...';
-      try {
-        const res = await post('/design/params', payload);
-        resultEl.textContent = JSON.stringify(res, null, 2);
-        await loadDesigns();
-      } catch (e) {
-        resultEl.textContent = 'ERROR: ' + e;
-      }
-    });
-
-    document.getElementById('loadDesignsBtn').addEventListener('click', async () => {
-      await loadDesigns();
-      resultEl.textContent = 'Saved designs refreshed.';
-    });
-
-    document.getElementById('buildFromDesignBtn').addEventListener('click', async () => {
-      const name = document.getElementById('designName').value;
-      if (!name) {
-        resultEl.textContent = 'No saved design selected.';
-        return;
-      }
-      resultEl.textContent = 'Building saved design...';
-      try {
-        const res = await post('/design/build', { name: name });
-        resultEl.textContent = JSON.stringify(res, null, 2);
-      } catch (e) {
-        resultEl.textContent = 'ERROR: ' + e;
-      }
-    });
-
-    document.getElementById('buildAntBtn').addEventListener('click', async () => {
-      const payload = {
-        antenna_type: document.getElementById('antType').value,
-        frequency_ghz: parseFloat(document.getElementById('antFreq').value) || 2.4,
-        substrate: document.getElementById('antSubstrate').value,
-        thickness_mm: parseFloat(document.getElementById('antThickness').value) || 1.6,
-      };
-      resultEl.textContent = 'Building antenna...';
-      try {
-        const res = await post('/hfss/build', payload);
-        resultEl.textContent = JSON.stringify(res, null, 2);
-      } catch (e) {
-        resultEl.textContent = 'ERROR: ' + e;
-      }
-    });
-  </script>
+  } catch (e) { /* first view stays empty */ }
+})();
+</script>
 </body>
 </html>
