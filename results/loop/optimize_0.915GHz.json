@@ -1,0 +1,73 @@
+{
+  "antenna_type": "loop",
+  "frequency_ghz": 0.915,
+  "elapsed_s": 1223.366079568863,
+  "response": {
+    "antenna_type": "loop",
+    "frequency_ghz": 0.915,
+    "build": {
+      "status": "Loop antenna geometry created",
+      "frequency_ghz": 0.915,
+      "radius_mm": 58.024,
+      "wire_mm": 2.623,
+      "port": {
+        "name": "1",
+        "face": 54,
+        "start": [
+          -2.622950819672,
+          -58.0241,
+          0.0
+        ],
+        "end": [
+          2.622950819672,
+          -58.0241,
+          0.0
+        ],
+        "impedance": 100
+      },
+      "setup": "Setup1",
+      "sweep": "Sweep",
+      "objects": [
+        "Wire_Loop",
+        "Gap_Box",
+        "Port1",
+        "Region"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\loop",
+      "summary": {
+        "S11": {
+          "frequency_hz": 921875000.0,
+          "value_db": -15.390136052752275
+        }
+      },
+      "resonance_hz": 916761000.8277583
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "loop_radius",
+      "target_s11_db": -12.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -7.9085692414690865,
+          "resonance_hz": 1017153707.7655727,
+          "dip_hz": 1017153707.7655727,
+          "dip_db": -15.000549586328022
+        },
+        {
+          "iteration": 1,
+          "s11_db": -15.390136052752275,
+          "resonance_hz": 916761000.8277583,
+          "dip_hz": 916761000.8277583,
+          "dip_db": -15.390136052752275
+        }
+      ]
+    }
+  }
+}

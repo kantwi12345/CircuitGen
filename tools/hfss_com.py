@@ -725,7 +725,7 @@ def optimize_antenna(
     frequency_ghz: float,
     results_dir: str = None,
     target_s11_db: float = -18.0,
-    max_iterations: int = 3,
+    max_iterations: int = 5,
     **build_kwargs,
 ) -> dict:
     """Iteratively tune a modelled antenna and return the best S11 result.
@@ -1004,7 +1004,7 @@ def simulate_antenna(
     solve=True,
     optimize: bool = False,
     target_s11_db: float = -18.0,
-    max_optimize_iterations: int = 3,
+    max_optimize_iterations: int = 5,
     **build_kwargs,
 ):
     """Build an antenna, excite it, solve it and extract the S parameters.

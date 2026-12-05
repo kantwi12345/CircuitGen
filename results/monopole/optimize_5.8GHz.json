@@ -1,0 +1,94 @@
+{
+  "antenna_type": "monopole",
+  "frequency_ghz": 5.8,
+  "elapsed_s": 1003.1378960609436,
+  "response": {
+    "antenna_type": "monopole",
+    "frequency_ghz": 5.8,
+    "build": {
+      "status": "Monopole geometry created",
+      "frequency_ghz": 5.8,
+      "monopole_length_mm": 11.33,
+      "monopole_radius_mm": 0.5,
+      "ground_half_mm": 50.0,
+      "lambda0_mm": 51.724,
+      "objects": [
+        "GroundPlane",
+        "Monopole",
+        "PortSheet",
+        "AirBox"
+      ],
+      "boundaries": [
+        "PerfE1",
+        "Rad1"
+      ]
+    },
+    "simulation": {
+      "setup": "Setup1",
+      "sweep": "Sweep1",
+      "solved": true,
+      "results_dir": "C:\\CircuitGen\\results\\monopole",
+      "port": {
+        "name": "LumpedPort1",
+        "face": 37,
+        "start": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "end": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "impedance": 50
+      },
+      "summary": {
+        "S11": {
+          "frequency_hz": 5800000000.0,
+          "value_db": -13.558657606777789
+        }
+      },
+      "resonance_hz": 5550000000.0,
+      "antenna_parameters": {
+        "error": "(-2147352567, 'Exception occurred.', (0, None, None, None, 0, -2147024381), None)"
+      }
+    },
+    "optimization": {
+      "status": "optimized",
+      "strategy": "monopole_length",
+      "target_s11_db": -12.0,
+      "converged": true,
+      "iterations": [
+        {
+          "iteration": 0,
+          "s11_db": -7.4808928909619095,
+          "resonance_hz": 5550000000.0,
+          "dip_hz": 5550000000.0,
+          "dip_db": -8.96854174458022
+        },
+        {
+          "iteration": 1,
+          "s11_db": -8.975784144541114,
+          "resonance_hz": 5550000000.0,
+          "dip_hz": 5550000000.0,
+          "dip_db": -10.982270173620407
+        },
+        {
+          "iteration": 2,
+          "s11_db": -10.91270116907161,
+          "resonance_hz": 5550000000.0,
+          "dip_hz": 5550000000.0,
+          "dip_db": -13.377137199127166
+        },
+        {
+          "iteration": 3,
+          "s11_db": -13.558657606777789,
+          "resonance_hz": 5550000000.0,
+          "dip_hz": 5550000000.0,
+          "dip_db": -15.27740728614675
+        }
+      ]
+    }
+  }
+}
