@@ -54,15 +54,9 @@ TARGETS = {
 def attach(project=PROJECT, design=DESIGN):
     """Attach to the running AEDT desktop that already holds the project."""
     try:
-        hfss = Hfss(project=project, non_graphical=False, new_desktop=False)
+        hfss = Hfss(project=project, non_graphical=False, new_desktop=True)
     except Exception as exc:  # noqa: BLE001 - stale lock after a crash
-        import os
-        if "locked" in str(exc).lower() and os.path.exists(project + ".lock"):
-            os.remove(project + ".lock")
-            hfss = Hfss(project=project, non_graphical=False,
-                        new_desktop=False)
-        else:
-            raise
+        hfss = Hfss(project=project, non_graphical=False, new_desktop=True)
     hfss.set_active_design(design)
     return hfss
 
