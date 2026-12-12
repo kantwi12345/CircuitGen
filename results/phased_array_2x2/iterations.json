@@ -1628,5 +1628,431 @@
     }
    }
   }
+ },
+ {
+  "label": "iter14_res28",
+  "params": {
+   "Wp": 3.525,
+   "Lp": 3.57,
+   "Wfeed": 0.72,
+   "Wt": 0.08,
+   "Lt": 1.0,
+   "px": 7.092,
+   "py": 6.727,
+   "h": 0.25,
+   "tCu": 0.0175,
+   "PAD": 3.57142857142857,
+   "f_start": 27.5,
+   "f_stop": 28.5,
+   "f_step": 0.02
+  },
+  "solved": true,
+  "solve_s": 2028.4,
+  "elapsed_s": 2103.1,
+  "timestamp": "2026-12-12 16:31:19",
+  "metrics": {
+   "s11_min_db": -20.97,
+   "s11_min_freq_ghz": 28.0,
+   "s22_min_db": -18.89,
+   "s22_min_freq_ghz": 27.94,
+   "s33_min_db": -22.16,
+   "s33_min_freq_ghz": 27.98,
+   "s44_min_db": -21.16,
+   "s44_min_freq_ghz": 27.96,
+   "s11_at_28_db": -17.06,
+   "s11_per_port_at_28_db": {
+    "1": {
+     "s11_at_28_db": -20.97,
+     "bw10_pct": 1.29,
+     "bw10_ghz": 0.36
+    },
+    "2": {
+     "s11_at_28_db": -17.06,
+     "bw10_pct": 1.36,
+     "bw10_ghz": 0.38
+    },
+    "3": {
+     "s11_at_28_db": -20.89,
+     "bw10_pct": 1.29,
+     "bw10_ghz": 0.36
+    },
+    "4": {
+     "s11_at_28_db": -19.97,
+     "bw10_pct": 1.36,
+     "bw10_ghz": 0.38
+    }
+   },
+   "bw10_pct": 1.29,
+   "bw10_ghz": 0.36,
+   "bw10_edges_ghz": [
+    27.82,
+    28.18
+   ],
+   "isolation_at_28_db": 16.07,
+   "isolation_pairs_at_28_db": {
+    "S12": -25.87,
+    "S13": -22.3,
+    "S14": -20.53,
+    "S21": -25.87,
+    "S23": -28.41,
+    "S24": -16.07,
+    "S31": -22.3,
+    "S32": -28.41,
+    "S34": -28.13,
+    "S41": -20.53,
+    "S42": -16.07,
+    "S43": -28.13
+   },
+   "isolation_worst_band_db": 16.07,
+   "sweep_finite_points": 51,
+   "sweep_total_points": 51,
+   "peak_realized_gain_db": 13.42,
+   "peak_theta_deg": 2.0,
+   "peak_phi_deg": -112.0,
+   "peak_gain_db": 13.57,
+   "peak_directivity_db": 13.87,
+   "radiation_eff_pct": 93.15,
+   "mismatch_loss_db": -0.14,
+   "sll_3d_db": -2.97,
+   "cut_phi0": {
+    "peak_db": 13.38,
+    "peak_theta_deg": 0.0,
+    "sll_db": -4.59,
+    "pointing_error_deg": 0.0
+   },
+   "cut_phi90": {
+    "peak_db": 13.41,
+    "peak_theta_deg": 2.0,
+    "sll_db": -4.26,
+    "pointing_error_deg": 2.0
+   },
+   "pointing_err_deg": 2.0,
+   "scan_loss_db": 2.65,
+   "scan_pointing_err_deg": 17.16
+  },
+  "passes": 5,
+  "violation": 30.9,
+  "details": {
+   "s11_at_28_db": {
+    "value": -17.06,
+    "target": -15.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "bw10_pct": {
+    "value": 1.29,
+    "target": 5.0,
+    "verdict": "FAIL",
+    "violation": 3.71
+   },
+   "radiation_eff_pct": {
+    "value": 93.15,
+    "target": 80.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "peak_realized_gain_db": {
+    "value": 13.42,
+    "target": "max",
+    "verdict": "info"
+   },
+   "sll_3d_db": {
+    "value": -2.97,
+    "target": -15.0,
+    "verdict": "FAIL",
+    "violation": 12.03
+   },
+   "isolation_at_28_db": {
+    "value": 16.07,
+    "target": 15.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "pointing_err_deg": {
+    "value": 2.0,
+    "target": 2.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "scan_loss_db": {
+    "value": 2.65,
+    "target": 3.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "scan_pointing_err_deg": {
+    "value": 17.16,
+    "target": 2.0,
+    "verdict": "FAIL",
+    "violation": 15.16
+   }
+  },
+  "scan": {
+   "y_pair": {
+    "plane_phi": 90.0,
+    "broadside_peak_db": 13.42,
+    "broadside_theta_deg": 2.0,
+    "broadside_phi_deg": -158.0,
+    "broadside_sll_db": -3.19,
+    "k0": -20.792,
+    "steers": {
+     "45": {
+      "peak_gain_db": 11.34,
+      "scan_loss_db": 2.08,
+      "peak_theta_deg": 28.0,
+      "peak_phi_deg": 92.0,
+      "pointing_error_deg": 17.04,
+      "sll_db": -2.07
+     },
+     "-45": {
+      "peak_gain_db": 10.99,
+      "scan_loss_db": 2.43,
+      "peak_theta_deg": 28.0,
+      "peak_phi_deg": -94.0,
+      "pointing_error_deg": 17.16,
+      "sll_db": -1.28
+     }
+    }
+   },
+   "x_pair": {
+    "plane_phi": 0.0,
+    "broadside_peak_db": 13.43,
+    "broadside_theta_deg": 2.0,
+    "broadside_phi_deg": -82.0,
+    "broadside_sll_db": -3.3,
+    "k0": -20.792,
+    "steers": {
+     "45": {
+      "peak_gain_db": 10.78,
+      "scan_loss_db": 2.65,
+      "peak_theta_deg": 30.0,
+      "peak_phi_deg": -4.0,
+      "pointing_error_deg": 15.19,
+      "sll_db": -0.78
+     },
+     "-45": {
+      "peak_gain_db": 10.89,
+      "scan_loss_db": 2.54,
+      "peak_theta_deg": 30.0,
+      "peak_phi_deg": -178.0,
+      "pointing_error_deg": 15.05,
+      "sll_db": -1.02
+     }
+    }
+   }
+  }
+ },
+ {
+  "label": "iter15_res28",
+  "params": {
+   "Wp": 3.52,
+   "Lp": 3.565,
+   "Wfeed": 0.72,
+   "Wt": 0.08,
+   "Lt": 1.0,
+   "px": 7.092,
+   "py": 6.727,
+   "h": 0.25,
+   "tCu": 0.0175,
+   "PAD": 3.57142857142857,
+   "f_start": 27.5,
+   "f_stop": 28.5,
+   "f_step": 0.02
+  },
+  "solved": true,
+  "solve_s": 2010.8,
+  "elapsed_s": 2083.7,
+  "timestamp": "2026-12-12 17:07:51",
+  "metrics": {
+   "s11_min_db": -20.7,
+   "s11_min_freq_ghz": 28.04,
+   "s22_min_db": -18.67,
+   "s22_min_freq_ghz": 27.98,
+   "s33_min_db": -21.92,
+   "s33_min_freq_ghz": 28.0,
+   "s44_min_db": -21.38,
+   "s44_min_freq_ghz": 28.0,
+   "s11_at_28_db": -18.55,
+   "s11_per_port_at_28_db": {
+    "1": {
+     "s11_at_28_db": -19.09,
+     "bw10_pct": 1.29,
+     "bw10_ghz": 0.36
+    },
+    "2": {
+     "s11_at_28_db": -18.55,
+     "bw10_pct": 1.36,
+     "bw10_ghz": 0.38
+    },
+    "3": {
+     "s11_at_28_db": -21.92,
+     "bw10_pct": 1.36,
+     "bw10_ghz": 0.38
+    },
+    "4": {
+     "s11_at_28_db": -21.38,
+     "bw10_pct": 1.36,
+     "bw10_ghz": 0.38
+    }
+   },
+   "bw10_pct": 1.29,
+   "bw10_ghz": 0.36,
+   "bw10_edges_ghz": [
+    27.86,
+    28.22
+   ],
+   "isolation_at_28_db": 16.17,
+   "isolation_pairs_at_28_db": {
+    "S12": -25.85,
+    "S13": -21.92,
+    "S14": -20.76,
+    "S21": -25.85,
+    "S23": -30.77,
+    "S24": -16.17,
+    "S31": -21.92,
+    "S32": -30.77,
+    "S34": -27.89,
+    "S41": -20.76,
+    "S42": -16.17,
+    "S43": -27.89
+   },
+   "isolation_worst_band_db": 16.11,
+   "sweep_finite_points": 51,
+   "sweep_total_points": 51,
+   "peak_realized_gain_db": 13.45,
+   "peak_theta_deg": 2.0,
+   "peak_phi_deg": -112.0,
+   "peak_gain_db": 13.56,
+   "peak_directivity_db": 13.87,
+   "radiation_eff_pct": 93.17,
+   "mismatch_loss_db": -0.11,
+   "sll_3d_db": -2.93,
+   "cut_phi0": {
+    "peak_db": 13.41,
+    "peak_theta_deg": 0.0,
+    "sll_db": -4.6,
+    "pointing_error_deg": 0.0
+   },
+   "cut_phi90": {
+    "peak_db": 13.45,
+    "peak_theta_deg": 2.0,
+    "sll_db": -4.23,
+    "pointing_error_deg": 2.0
+   },
+   "pointing_err_deg": 2.0,
+   "scan_loss_db": 2.6,
+   "scan_pointing_err_deg": 17.16
+  },
+  "passes": 5,
+  "violation": 30.94,
+  "details": {
+   "s11_at_28_db": {
+    "value": -18.55,
+    "target": -15.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "bw10_pct": {
+    "value": 1.29,
+    "target": 5.0,
+    "verdict": "FAIL",
+    "violation": 3.71
+   },
+   "radiation_eff_pct": {
+    "value": 93.17,
+    "target": 80.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "peak_realized_gain_db": {
+    "value": 13.45,
+    "target": "max",
+    "verdict": "info"
+   },
+   "sll_3d_db": {
+    "value": -2.93,
+    "target": -15.0,
+    "verdict": "FAIL",
+    "violation": 12.07
+   },
+   "isolation_at_28_db": {
+    "value": 16.17,
+    "target": 15.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "pointing_err_deg": {
+    "value": 2.0,
+    "target": 2.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "scan_loss_db": {
+    "value": 2.6,
+    "target": 3.0,
+    "verdict": "PASS",
+    "violation": 0.0
+   },
+   "scan_pointing_err_deg": {
+    "value": 17.16,
+    "target": 2.0,
+    "verdict": "FAIL",
+    "violation": 15.16
+   }
+  },
+  "scan": {
+   "y_pair": {
+    "plane_phi": 90.0,
+    "broadside_peak_db": 13.42,
+    "broadside_theta_deg": 2.0,
+    "broadside_phi_deg": -156.0,
+    "broadside_sll_db": -3.19,
+    "k0": -20.792,
+    "steers": {
+     "45": {
+      "peak_gain_db": 11.35,
+      "scan_loss_db": 2.07,
+      "peak_theta_deg": 28.0,
+      "peak_phi_deg": 92.0,
+      "pointing_error_deg": 17.04,
+      "sll_db": -2.06
+     },
+     "-45": {
+      "peak_gain_db": 11.02,
+      "scan_loss_db": 2.4,
+      "peak_theta_deg": 28.0,
+      "peak_phi_deg": -94.0,
+      "pointing_error_deg": 17.16,
+      "sll_db": -1.3
+     }
+    }
+   },
+   "x_pair": {
+    "plane_phi": 0.0,
+    "broadside_peak_db": 13.42,
+    "broadside_theta_deg": 2.0,
+    "broadside_phi_deg": -82.0,
+    "broadside_sll_db": -3.3,
+    "k0": -20.792,
+    "steers": {
+     "45": {
+      "peak_gain_db": 10.82,
+      "scan_loss_db": 2.6,
+      "peak_theta_deg": 30.0,
+      "peak_phi_deg": -4.0,
+      "pointing_error_deg": 15.19,
+      "sll_db": -0.82
+     },
+     "-45": {
+      "peak_gain_db": 10.9,
+      "scan_loss_db": 2.52,
+      "peak_theta_deg": 30.0,
+      "peak_phi_deg": -178.0,
+      "pointing_error_deg": 15.05,
+      "sll_db": -0.98
+     }
+    }
+   }
+  }
  }
 ]
