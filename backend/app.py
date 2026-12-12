@@ -32,6 +32,7 @@ from tools.hfss_com import (
     create_highpass_filter,
     simulate_antenna,
 )
+from tools.dual_band_cp import create_dual_band_cp_antenna
 app = FastAPI()
 
 static_dir = os.path.join(
@@ -209,6 +210,21 @@ def build_antenna(req: AntennaRequest):
 
     antenna_type = req.antenna_type.lower()
 
+    # dual-band 2.45/5.8 GHz CP slot antenna - fixed paper geometry,
+    # built by running the user's AEDT script in the live desktop
+    if antenna_type in ("dual_band_cp", "dualband", "cp_slot"):
+        try:
+            return create_dual_band_cp_antenna(
+                frequency_ghz=req.frequency_ghz,
+                solve=False,
+            )
+        except Exception as exc:      # noqa: BLE001 - HFSS COM errors
+            return {
+                "error": str(exc),
+                "antenna_type": antenna_type,
+                "frequency_ghz": req.frequency_ghz,
+            }
+
     # these prototypes have no parametric layout, build them directly
     if antenna_type in ("yagi", "yagi_uda"):
         try:
@@ -380,6 +396,26 @@ def simulate(req: AntennaSimulateRequest):
     """Build an antenna, solve it in HFSS and return the S parameters."""
 
     antenna_type = req.antenna_type.lower()
+
+    # dual-band 2.45/5.8 GHz CP slot: build + full solve (~45-50 min:
+    # 10 adaptive passes + 226-point Discrete sweep), then collect the
+    # S11/AR reports into the response.
+    if antenna_type in ("dual_band_cp", "dualband", "cp_slot"):
+        try:
+            result = create_dual_band_cp_antenna(
+                frequency_ghz=req.frequency_ghz,
+                solve=True,
+            )
+        except Exception as exc:      # noqa: BLE001 - HFSS COM errors
+            return {
+                "error": str(exc),
+                "antenna_type": antenna_type,
+                "frequency_ghz": req.frequency_ghz,
+            }
+        simulation = result.get("simulation") or {}
+        if not req.include_traces:
+            simulation.pop("s_parameters", None)
+        return result
 
     build_kwargs = {}
 
